@@ -113,7 +113,7 @@ export default function AgentKeys({ token, serverFactory = defaultServerFactory 
     <Box py={4}>
       <Typography component="h1" variant="h4" gutterBottom>MCP access</Typography>
       <Typography color="textSecondary" paragraph>
-        Create credentials for read-only AI clients. Rocket never stores or displays the complete token again.
+        Create credentials for read-only AI clients with optional static project builds. Rocket never stores or displays the complete token again.
       </Typography>
 
       <Card variant="outlined">
@@ -133,9 +133,9 @@ export default function AgentKeys({ token, serverFactory = defaultServerFactory 
             </Grid>
           </Grid>
           <Box mt={2}>
-            {['projects:read', 'libraries:read', 'public-resources:read', 'genjin-docs:read'].map(scope => <Chip key={scope} label={scope} size="small" style={{ margin: 3 }} />)}
+            {['projects:read', 'projects:build', 'libraries:read', 'public-resources:read', 'genjin-docs:read'].map(scope => <Chip key={scope} label={scope} size="small" style={{ margin: 3 }} />)}
           </Box>
-          <Typography variant="caption" color="textSecondary">No write, compile, publish, Flow, or execution capability is granted.</Typography>
+          <Typography variant="caption" color="textSecondary">Static compile and Flow are non-persistent. No save, publish, CloudScript communication, or execution capability is granted.</Typography>
         </CardContent>
       </Card>
 
