@@ -27,6 +27,36 @@ class Server {
 
 	}
 
+	getAgentConnection(){
+		const url = window.location.hostname.includes('localhost') ? 'http://localhost:8000/agent' : 'https://www.macrosoft.website/agent';
+		const instance = axios.create({ baseURL: url });
+		instance.defaults.headers.post['Content-Type'] = 'application/json';
+		if (this.token !== null) {
+			instance.defaults.headers.common['Authorization'] = `Token ${this.token}`;
+		}
+		return instance;
+	}
+
+	getAgentKeys({ success, error }) {
+		this.getAgentConnection().get('/keys').then(r => success(r.data)).catch(e => error(e.response || e));
+	}
+
+	createAgentKey({ name, expiresInDays, success, error }) {
+		this.getAgentConnection().post('/keys', {
+			name,
+			expires_in_days: expiresInDays,
+			scopes: ['genjin-docs:read', 'libraries:read', 'projects:read', 'public-resources:read']
+		}).then(r => success(r.data)).catch(e => error(e.response || e));
+	}
+
+	revokeAgentKey({ id, success, error }) {
+		this.getAgentConnection().post(`/keys/${id}/revoke`, {}).then(r => success(r.data)).catch(e => error(e.response || e));
+	}
+
+	rotateAgentKey({ id, expiresInDays, success, error }) {
+		this.getAgentConnection().post(`/keys/${id}/rotate`, { expires_in_days: expiresInDays }).then(r => success(r.data)).catch(e => error(e.response || e));
+	}
+
 	auth({ username, password, success, error }) {
 
 		const conn = this.getConnection({});

@@ -16,7 +16,6 @@
     "caniuse-lite": "1.0.30001304",
     "express": "4.17.1",
     "express-favicon": "2.0.1",
-    "node-sass": "7.0.1",
     "path": "0.12.7",
     "react": "16.13.1",
     "react-ace": "9.2.1",

@@ -15,6 +15,7 @@ import PublicEditor from './PublicEditor';
 import Footer from './uis/Footer';
 import CSKeyGenerator from './uis/CSKeyGenerator';
 import TemplateForm from './uis/TemplateForm';
+import AgentKeys from './AgentKeys';
 import { DataContext } from './contexts/DataContext';
 import LinearProgress from '@material-ui/core/LinearProgress';
 
@@ -122,6 +123,11 @@ export default function Routes({ context }) {
 										getDoc={context.getDoc}
 										editorMode={editorMode}
 									/>)
+								}} />
+
+								<Route exact path="/mcp-keys" render={(props) => {
+									document.title = `Rocket · MCP access`
+									return (<AgentKeys {...props} token={context.token} />)
 								}} />
 
 								<Route 
