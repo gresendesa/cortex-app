@@ -41,11 +41,11 @@ class Server {
 		this.getAgentConnection().get('/keys').then(r => success(r.data)).catch(e => error(e.response || e));
 	}
 
-	createAgentKey({ name, expiresInDays, success, error }) {
+	createAgentKey({ name, expiresInDays, scopes, success, error }) {
 		this.getAgentConnection().post('/keys', {
 			name,
 			expires_in_days: expiresInDays,
-			scopes: ['genjin-docs:read', 'libraries:read', 'projects:build', 'projects:read', 'projects:write', 'public-resources:read']
+			scopes
 		}).then(r => success(r.data)).catch(e => error(e.response || e));
 	}
 

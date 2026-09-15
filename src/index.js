@@ -11,6 +11,14 @@ const theme = createTheme({
 	},
 	palette: {
 		type: 'dark',
+		background: {
+			default: '#06090f',
+			paper: '#182235',
+		},
+		text: {
+			primary: '#f4f7fb',
+			secondary: '#c3ccd9',
+		},
 	},
 });
 

@@ -43,3 +43,24 @@ test('requires explicit confirmation before revoking', async () => {
   expect(await screen.findByText('Revoked or expired')).toBeTruthy();
   confirm.mockRestore();
 });
+
+test('shows at most three keys per page', async () => {
+  const api = apiFactory();
+  api.getAgentKeys = ({ success }) => success({ credentials: [1, 2, 3, 4].map(id => ({
+    id: `key-${id}`, name: `Client ${id}`, prefix: `rmcp_${id}`, active: true, scopes: ['projects:read'],
+    created_at: '2026-09-13T12:00:00Z', expires_at: '2026-12-12T12:00:00Z', last_used_at: null
+  })) });
+  render(<AgentKeys token="django-test-token" serverFactory={() => api} />);
+  expect(await screen.findByText('Client 1')).toBeTruthy();
+  expect(screen.getByText('Client 3')).toBeTruthy();
+  expect(screen.queryByText('Client 4')).toBeNull();
+  fireEvent.click(screen.getByText('Next'));
+  expect(await screen.findByText('Client 4')).toBeTruthy();
+});
+
+test('publishes the dedicated production MCP endpoint', async () => {
+  render(<AgentKeys token="django-test-token" serverFactory={apiFactory} />);
+  expect(await screen.findByText('No MCP keys yet.')).toBeTruthy();
+  expect(screen.getByText('https://mcp.macrosoft.website/mcp')).toBeTruthy();
+  expect(screen.getByLabelText('MCP client configuration').textContent).toContain('https://mcp.macrosoft.website/mcp');
+});

@@ -1,23 +1,176 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
-  Box, Button, Card, CardContent, Chip, CircularProgress, Dialog, DialogActions,
-  DialogContent, DialogTitle, Grid, Snackbar, TextField, Typography
+  Box, Button, Card, CardContent, Checkbox, Chip, CircularProgress, Dialog, DialogActions,
+  DialogContent, DialogTitle, FormControlLabel, Grid, Snackbar, TextField, Typography
 } from '@material-ui/core';
+import { makeStyles } from '@material-ui/core/styles';
 import MuiAlert from '@material-ui/lab/Alert';
 import FileCopyIcon from '@material-ui/icons/FileCopy';
 import DeleteForeverIcon from '@material-ui/icons/DeleteForever';
 import AutorenewIcon from '@material-ui/icons/Autorenew';
 import Server from './server';
 
-const MCP_ENDPOINT = 'http://127.0.0.1:8010/mcp';
+const MCP_ENDPOINT = 'https://mcp.macrosoft.website/mcp';
+const KEYS_PER_PAGE = 3;
+const ACTIVE_SCOPES = [
+  'projects:read', 'projects:write', 'projects:build', 'projects:collaborators:add',
+  'projects:publish', 'libraries:read', 'public-resources:read', 'genjin-docs:read'
+];
 const defaultServerFactory = value => new Server({ token: value });
+
+const useStyles = makeStyles(theme => ({
+  page: {
+    boxSizing: 'border-box',
+    left: '50%',
+    maxWidth: 1040,
+    position: 'relative',
+    transform: 'translateX(-50%)',
+    width: 'calc(100vw - 48px)',
+    color: '#f4f7fb',
+    [theme.breakpoints.down('xs')]: { width: 'calc(100vw - 24px)' },
+  },
+  hero: {
+    marginBottom: theme.spacing(3),
+    maxWidth: 720,
+  },
+  eyebrow: {
+    color: '#8fa9ff',
+    fontSize: '0.72rem',
+    fontWeight: 700,
+    letterSpacing: '0.14em',
+    marginBottom: theme.spacing(0.75),
+    textTransform: 'uppercase',
+  },
+  title: {
+    fontSize: '2.25rem',
+    fontWeight: 600,
+    letterSpacing: '-0.025em',
+    lineHeight: 1.15,
+    [theme.breakpoints.down('xs')]: { fontSize: '1.8rem' },
+  },
+  muted: { color: '#b8c3d3' },
+  surface: {
+    backgroundColor: '#151f31',
+    borderColor: '#34445e',
+    boxShadow: '0 12px 32px rgba(0, 0, 0, 0.18)',
+  },
+  formContent: {
+    padding: theme.spacing(3),
+    '&:last-child': { paddingBottom: theme.spacing(3) },
+    [theme.breakpoints.down('xs')]: {
+      padding: theme.spacing(2),
+      '&:last-child': { paddingBottom: theme.spacing(2) },
+    },
+  },
+  sectionTitle: { fontSize: '1.15rem', fontWeight: 600 },
+  formGrid: { marginTop: theme.spacing(0.5) },
+  field: {
+    '& .MuiInputBase-root': { minHeight: 52 },
+    '& .MuiInputBase-input': { fontSize: '0.95rem' },
+    '& .MuiInputLabel-root': { fontSize: '0.92rem' },
+  },
+  generate: { fontWeight: 700, minHeight: 52, width: '100%' },
+  scopeHeading: { fontSize: '0.85rem', fontWeight: 600, marginBottom: theme.spacing(1) },
+  scopeGrid: {
+    display: 'grid',
+    gap: theme.spacing(1),
+    gridTemplateColumns: 'repeat(4, minmax(0, 1fr))',
+    [theme.breakpoints.down('sm')]: { gridTemplateColumns: 'repeat(2, minmax(0, 1fr))' },
+    [theme.breakpoints.down('xs')]: { gridTemplateColumns: '1fr' },
+  },
+  scopeOption: {
+    backgroundColor: '#111a29',
+    border: '1px solid #31415a',
+    borderRadius: theme.shape.borderRadius,
+    margin: 0,
+    minHeight: 42,
+    paddingRight: theme.spacing(1),
+    '& .MuiFormControlLabel-label': {
+      fontFamily: 'monospace',
+      fontSize: '0.76rem',
+      lineHeight: 1.25,
+      overflowWrap: 'anywhere',
+    },
+  },
+  safetyNote: { display: 'block', fontSize: '0.75rem', lineHeight: 1.55, marginTop: theme.spacing(1.5) },
+  listHeading: {
+    alignItems: 'baseline',
+    display: 'flex',
+    justifyContent: 'space-between',
+    marginBottom: theme.spacing(1.25),
+    marginTop: theme.spacing(3.5),
+  },
+  keyCard: { marginBottom: theme.spacing(1.25) },
+  keyContent: {
+    padding: theme.spacing(2),
+    '&:last-child': { paddingBottom: theme.spacing(2) },
+  },
+  keyHeader: {
+    alignItems: 'center',
+    display: 'flex',
+    gap: theme.spacing(1),
+    justifyContent: 'space-between',
+    [theme.breakpoints.down('xs')]: { alignItems: 'flex-start', flexDirection: 'column' },
+  },
+  keyIdentity: { alignItems: 'center', display: 'flex', flexWrap: 'wrap', gap: theme.spacing(1), minWidth: 0 },
+  keyName: { fontSize: '1rem', fontWeight: 600, overflowWrap: 'anywhere' },
+  activeChip: { backgroundColor: '#174b3a', color: '#b9f4d8' },
+  inactiveChip: { backgroundColor: '#4a4232', color: '#f2dfb5' },
+  actions: {
+    display: 'flex',
+    flexShrink: 0,
+    gap: theme.spacing(0.25),
+    '& > *': { whiteSpace: 'nowrap' },
+  },
+  keyFacts: {
+    display: 'grid',
+    gap: theme.spacing(1, 2),
+    gridTemplateColumns: '1.1fr 1fr 1fr 1fr',
+    marginTop: theme.spacing(1.25),
+    [theme.breakpoints.down('sm')]: { gridTemplateColumns: 'repeat(2, minmax(0, 1fr))' },
+    [theme.breakpoints.down('xs')]: { gridTemplateColumns: '1fr' },
+  },
+  factLabel: {
+    color: '#8997aa',
+    display: 'block',
+    fontSize: '0.65rem',
+    fontWeight: 700,
+    letterSpacing: '0.08em',
+    textTransform: 'uppercase',
+  },
+  factValue: { color: '#dce3ed', fontSize: '0.78rem', overflowWrap: 'anywhere' },
+  scopes: { display: 'flex', flexWrap: 'wrap', gap: theme.spacing(0.5), marginTop: theme.spacing(1.25) },
+  scope: { fontFamily: 'monospace', fontSize: '0.68rem', height: 23 },
+  pagination: {
+    display: 'flex',
+    alignItems: 'center',
+    flexWrap: 'wrap',
+    gap: theme.spacing(0.5),
+    justifyContent: 'center',
+    marginTop: theme.spacing(2),
+  },
+  configSection: { marginTop: theme.spacing(4) },
+  endpoint: { color: '#dce3ed', fontSize: '0.85rem', overflowWrap: 'anywhere' },
+  config: {
+    backgroundColor: '#101827',
+    border: '1px solid #34445e',
+    borderRadius: theme.shape.borderRadius,
+    color: '#f4f7fb',
+    fontSize: '0.75rem',
+    lineHeight: 1.55,
+    marginBottom: theme.spacing(1),
+  },
+}));
 
 function formatDate(value) {
   if (!value) return 'Never';
-  return new Date(value).toLocaleString();
+  return new Date(value).toLocaleString(undefined, {
+    day: '2-digit', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit'
+  });
 }
 
 export default function AgentKeys({ token, serverFactory = defaultServerFactory }) {
+  const classes = useStyles();
   const api = useMemo(() => serverFactory(token), [serverFactory, token]);
   const [keys, setKeys] = useState([]);
   const [name, setName] = useState('My MCP client');
@@ -26,6 +179,8 @@ export default function AgentKeys({ token, serverFactory = defaultServerFactory 
   const [creating, setCreating] = useState(false);
   const [secret, setSecret] = useState(null);
   const [message, setMessage] = useState(null);
+  const [page, setPage] = useState(1);
+  const [scopes, setScopes] = useState(ACTIVE_SCOPES);
 
   const loadKeys = useCallback(() => {
     setLoading(true);
@@ -37,14 +192,23 @@ export default function AgentKeys({ token, serverFactory = defaultServerFactory 
 
   useEffect(() => { loadKeys(); }, [loadKeys]);
 
+  const totalPages = Math.max(1, Math.ceil(keys.length / KEYS_PER_PAGE));
+  const visibleKeys = keys.slice((page - 1) * KEYS_PER_PAGE, page * KEYS_PER_PAGE);
+
+  useEffect(() => {
+    if (page > totalPages) setPage(totalPages);
+  }, [page, totalPages]);
+
   const createKey = () => {
     setCreating(true);
     api.createAgentKey({
       name: name.trim(),
       expiresInDays: Number(days),
+      scopes,
       success: response => {
         setSecret(response.token);
         setKeys(current => [{ ...response, token: undefined }, ...current]);
+        setPage(1);
         setCreating(false);
       },
       error: response => {
@@ -74,6 +238,7 @@ export default function AgentKeys({ token, serverFactory = defaultServerFactory 
       expiresInDays: Number(days),
       success: response => {
         setKeys(current => [{ ...response, token: undefined }, ...current.map(key => key.id === item.id ? { ...key, active: false, revoked_at: new Date().toISOString() } : key)]);
+        setPage(1);
         setSecret(response.token);
       },
       error: () => setMessage({ severity: 'error', text: 'Could not rotate the MCP key.' })
@@ -110,60 +275,82 @@ export default function AgentKeys({ token, serverFactory = defaultServerFactory 
 }`;
 
   return (
-    <Box py={4}>
-      <Typography component="h1" variant="h4" gutterBottom>MCP access</Typography>
-      <Typography color="textSecondary" paragraph>
-        Create credentials for AI clients with versioned project editing and optional static builds. Rocket never stores or displays the complete token again.
-      </Typography>
+    <Box py={3} className={classes.page}>
+      <Box className={classes.hero}>
+        <Typography className={classes.eyebrow}>Rocket integrations</Typography>
+        <Typography component="h1" className={classes.title} gutterBottom>MCP access</Typography>
+        <Typography className={classes.muted}>
+          Create credentials for AI clients with versioned project editing and optional static builds. Rocket never stores or displays the complete token again.
+        </Typography>
+      </Box>
 
-      <Card variant="outlined">
-        <CardContent>
-          <Typography variant="h6">Create a key</Typography>
-          <Grid container spacing={2} alignItems="center">
-            <Grid item xs={12} sm={7}>
-              <TextField fullWidth required label="Client name" value={name} inputProps={{ maxLength: 128 }} onChange={event => setName(event.target.value)} />
+      <Card variant="outlined" className={classes.surface}>
+        <CardContent className={classes.formContent}>
+          <Typography className={classes.sectionTitle}>Create a key</Typography>
+          <Grid container spacing={2} alignItems="stretch" className={classes.formGrid}>
+            <Grid item xs={12} md={7} className={classes.field}>
+              <TextField fullWidth required variant="outlined" label="Client name" value={name} InputLabelProps={{ shrink: true }} inputProps={{ maxLength: 128 }} onChange={event => setName(event.target.value)} />
             </Grid>
-            <Grid item xs={12} sm={3}>
-              <TextField fullWidth required type="number" label="Valid for days" value={days} inputProps={{ min: 1, max: 365 }} onChange={event => setDays(event.target.value)} />
+            <Grid item xs={12} sm={6} md={2} className={classes.field}>
+              <TextField fullWidth required variant="outlined" type="number" label="Valid for days" value={days} InputLabelProps={{ shrink: true }} inputProps={{ min: 1, max: 365 }} onChange={event => setDays(event.target.value)} />
             </Grid>
-            <Grid item xs={12} sm={2}>
-              <Button fullWidth color="primary" variant="contained" disabled={creating || !name.trim() || days < 1 || days > 365} onClick={createKey}>
+            <Grid item xs={12} sm={6} md={3}>
+              <Button fullWidth color="primary" variant="contained" className={classes.generate} disabled={creating || !name.trim() || days < 1 || days > 365 || scopes.length === 0} onClick={createKey}>
                 {creating ? <CircularProgress size={22} /> : 'Generate'}
               </Button>
             </Grid>
           </Grid>
           <Box mt={2}>
-            {['projects:read', 'projects:write', 'projects:build', 'libraries:read', 'public-resources:read', 'genjin-docs:read'].map(scope => <Chip key={scope} label={scope} size="small" style={{ margin: 3 }} />)}
+            <Typography className={classes.scopeHeading}>Allowed capabilities</Typography>
+            <Box className={classes.scopeGrid}>
+              {ACTIVE_SCOPES.map(scope => <FormControlLabel className={classes.scopeOption} key={scope} control={<Checkbox size="small" color="primary" checked={scopes.includes(scope)} onChange={() => setScopes(current => current.includes(scope) ? current.filter(value => value !== scope) : [...current, scope])} />} label={scope} />)}
+            </Box>
           </Box>
-          <Typography variant="caption" color="textSecondary">Project edits use revisions and snapshots. No delete, collaborator change, publish, CloudScript communication, or execution capability is granted.</Typography>
+          <Typography variant="caption" className={`${classes.muted} ${classes.safetyNote}`}>Project edits and publishes use exact revisions and audit records. No delete, collaborator removal, library write, or execution capability is granted.</Typography>
         </CardContent>
       </Card>
 
-      <Box mt={4} mb={1}><Typography variant="h6">Your keys</Typography></Box>
-      {loading ? <CircularProgress aria-label="Loading MCP keys" /> : keys.length === 0 ? <Typography>No MCP keys yet.</Typography> : keys.map(item => (
-        <Card key={item.id} variant="outlined" style={{ marginBottom: 12 }}>
-          <CardContent>
-            <Grid container justifyContent="space-between" alignItems="center" spacing={1}>
-              <Grid item xs={12} sm={8}>
-                <Typography variant="subtitle1">{item.name} {!item.active && <Chip size="small" label="Revoked or expired" />}</Typography>
-                <Typography variant="body2">Prefix: <code>{item.prefix}</code></Typography>
-                <Typography variant="caption" display="block">Created {formatDate(item.created_at)} · Expires {formatDate(item.expires_at)} · Last used {formatDate(item.last_used_at)}</Typography>
-              </Grid>
-              <Grid item>
-                <Button startIcon={<AutorenewIcon />} disabled={!item.active} onClick={() => rotateKey(item)}>Rotate</Button>
-                <Button color="secondary" startIcon={<DeleteForeverIcon />} disabled={!item.active} onClick={() => revokeKey(item)}>Revoke</Button>
-              </Grid>
-            </Grid>
+      <Box className={classes.listHeading}>
+        <Typography className={classes.sectionTitle}>Your keys</Typography>
+        {!loading && <Typography variant="caption" className={classes.muted}>{keys.length} total</Typography>}
+      </Box>
+      {loading ? <CircularProgress aria-label="Loading MCP keys" /> : keys.length === 0 ? <Typography className={classes.muted}>No MCP keys yet.</Typography> : visibleKeys.map(item => (
+        <Card key={item.id} variant="outlined" className={`${classes.surface} ${classes.keyCard}`}>
+          <CardContent className={classes.keyContent}>
+            <Box className={classes.keyHeader}>
+              <Box className={classes.keyIdentity}>
+                <Typography className={classes.keyName}>{item.name}</Typography>
+                <Chip size="small" className={item.active ? classes.activeChip : classes.inactiveChip} label={item.active ? 'Active' : 'Revoked or expired'} />
+              </Box>
+              <Box className={classes.actions}>
+                <Button size="small" startIcon={<AutorenewIcon />} disabled={!item.active} onClick={() => rotateKey(item)}>Rotate</Button>
+                <Button size="small" color="secondary" startIcon={<DeleteForeverIcon />} disabled={!item.active} onClick={() => revokeKey(item)}>Revoke</Button>
+              </Box>
+            </Box>
+            <Box className={classes.keyFacts}>
+              <Box><span className={classes.factLabel}>Prefix</span><code className={classes.factValue}>{item.prefix}</code></Box>
+              <Box><span className={classes.factLabel}>Created</span><span className={classes.factValue}>{formatDate(item.created_at)}</span></Box>
+              <Box><span className={classes.factLabel}>Expires</span><span className={classes.factValue}>{formatDate(item.expires_at)}</span></Box>
+              <Box><span className={classes.factLabel}>Last used</span><span className={classes.factValue}>{formatDate(item.last_used_at)}</span></Box>
+            </Box>
+            {(item.scopes || []).length > 0 && <Box className={classes.scopes}>{item.scopes.map(scope => <Chip key={scope} label={scope} size="small" className={classes.scope} />)}</Box>}
           </CardContent>
         </Card>
       ))}
+      {!loading && keys.length > KEYS_PER_PAGE && (
+        <Box className={classes.pagination} aria-label="MCP key pagination">
+          <Button size="small" variant="outlined" disabled={page === 1} onClick={() => setPage(page - 1)}>Previous</Button>
+          <Typography variant="body2" className={classes.muted}>Page {page} of {totalPages} · {keys.length} keys</Typography>
+          <Button size="small" variant="outlined" disabled={page === totalPages} onClick={() => setPage(page + 1)}>Next</Button>
+        </Box>
+      )}
 
-      <Box mt={4}>
-        <Typography variant="h6">Configure an MCP client safely</Typography>
-        <Typography paragraph>Store the token in the client environment as <code>ROCKET_MCP_TOKEN</code>. Do not paste it into a command line, source file, chat, or client configuration.</Typography>
-        <Typography variant="body2">Current local endpoint: <code>{MCP_ENDPOINT}</code></Typography>
-        <Box component="pre" p={2} overflow="auto" bgcolor="background.paper" aria-label="MCP client configuration">{clientConfig}</Box>
-        <Button startIcon={<FileCopyIcon />} onClick={() => copyText(clientConfig, 'Configuration')}>Copy configuration</Button>
+      <Box className={classes.configSection}>
+        <Typography className={classes.sectionTitle}>Configure an MCP client safely</Typography>
+        <Typography paragraph className={classes.muted}>Store the token in the client environment as <code>ROCKET_MCP_TOKEN</code>. Do not paste it into a command line, source file, chat, or client configuration.</Typography>
+        <Typography variant="body2" className={classes.endpoint}>Production endpoint: <code>{MCP_ENDPOINT}</code></Typography>
+        <Box component="pre" p={1.5} overflow="auto" className={classes.config} aria-label="MCP client configuration">{clientConfig}</Box>
+        <Button size="small" startIcon={<FileCopyIcon />} onClick={() => copyText(clientConfig, 'Configuration')}>Copy configuration</Button>
       </Box>
 
       <Dialog open={Boolean(secret)} onClose={() => {}} aria-labelledby="one-time-secret-title" disableEscapeKeyDown>
