@@ -15,7 +15,8 @@ const KEYS_PER_PAGE = 3;
 // Marcados por padrão numa chave nova.
 export const DEFAULT_SCOPES = [
   'projects:read', 'projects:write', 'projects:build', 'projects:collaborators:add',
-  'projects:publish', 'libraries:read', 'public-resources:read', 'genjin-docs:read'
+  'projects:publish', 'libraries:read', 'public-resources:read', 'genjin-docs:read',
+  'collections:read', 'collections:write'
 ];
 // B-027 (SPR-2026-15): opt-in, nunca adicionados a chaves existentes.
 export const OPT_IN_SCOPES = {

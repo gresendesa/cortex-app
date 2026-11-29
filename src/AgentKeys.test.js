@@ -85,3 +85,16 @@ test('the default-version scope is opt-in when creating a key', async () => {
   expect(requested[0]).toContain('projects:publish');
   expect(requested[1]).toContain('projects:versions:default');
 });
+
+test('collection scopes are checked by default on a new key (B-036)', async () => {
+  const api = apiFactory();
+  const requested = [];
+  const create = api.createAgentKey;
+  api.createAgentKey = options => { requested.push(options.scopes); create(options); };
+  render(<AgentKeys token="django-test-token" serverFactory={() => api} />);
+  expect(await screen.findByText('No MCP keys yet.')).toBeTruthy();
+  expect(screen.getByLabelText('collections:read').checked).toBe(true);
+  expect(screen.getByLabelText('collections:write').checked).toBe(true);
+  fireEvent.click(screen.getByText('Generate'));
+  expect(requested[0]).toEqual(expect.arrayContaining(['collections:read', 'collections:write']));
+});
