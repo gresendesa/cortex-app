@@ -116,7 +116,7 @@ export default function Routes({ context }) {
 									return (
 									<Templates {...props} 
 										getTemplates={context.getTemplates} 
-										saveTemplates={context.saveTemplates} 
+										libraryRequest={context.libraryRequest}
 										component={Templates}
 										getTemplateInfo={context.getTemplateInfo}
 										getPublicTemplates={context.getPublicTemplates}

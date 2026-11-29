@@ -11,6 +11,8 @@ import { REVISION_REQUIRED, confirmationMatches, copyName, formatModifiedAt } fr
 
 // B-028: shown by DataContext for the flat, ctrl and Genjin editors when a save
 // is refused because the project changed (409) or the editor is stale (428).
+// B-029: also used by the template editor with conflict.kind === 'template'
+// (conflict.name is the template name; there is no "save as" and no history).
 export default function SaveConflictDialog({ conflict, busy=false, onOverwrite, onSaveAsNew, onReload, onClose, confirmDiscard=(m) => window.confirm(m) }) {
 
 	const [typed, setTyped] = useState('');
@@ -19,7 +21,9 @@ export default function SaveConflictDialog({ conflict, busy=false, onOverwrite, 
 
 	if (!conflict) return null;
 
-	const projectName = conflict.macro && conflict.macro.name;
+	const isTemplate = conflict.kind === 'template';
+	const noun = isTemplate ? 'template' : 'project';
+	const projectName = isTemplate ? conflict.name : (conflict.macro && conflict.macro.name);
 	const reload = () => {
 		if (confirmDiscard('Discard your unsaved changes and reload the latest version?')) onReload();
 	};
@@ -50,7 +54,7 @@ export default function SaveConflictDialog({ conflict, busy=false, onOverwrite, 
 
 	return (
 		<Dialog open onClose={busy ? undefined : onClose} aria-labelledby="save-conflict-title">
-			<DialogTitle id="save-conflict-title">This project changed</DialogTitle>
+			<DialogTitle id="save-conflict-title">This {noun} changed</DialogTitle>
 			<DialogContent>
 				<DialogContentText data-testid="save-conflict-message">
 					Someone (another tab, a collaborator or an AI agent) saved a newer version
@@ -58,14 +62,16 @@ export default function SaveConflictDialog({ conflict, busy=false, onOverwrite, 
 					not saved{conflict.launch ? ' and nothing was launched' : ''}.
 				</DialogContentText>
 				<DialogContentText>
-					To replace the newer version with yours, type <b>{projectName}</b>. The replaced
-					version is kept in the project history.
+					To replace the newer version with yours, type <b>{projectName}</b>.{' '}
+					{isTemplate
+						? 'The replaced version is not kept anywhere.'
+						: 'The replaced version is kept in the project history.'}
 				</DialogContentText>
 				<form onSubmit={submitOverwrite}>
 					<TextField
 						fullWidth
 						autoFocus
-						label="Project name"
+						label={isTemplate ? 'Template name' : 'Project name'}
 						value={typed}
 						disabled={busy}
 						onChange={(e) => setTyped(e.target.value)}
@@ -75,7 +81,7 @@ export default function SaveConflictDialog({ conflict, busy=false, onOverwrite, 
 			</DialogContent>
 			<DialogActions>
 				<Button onClick={reload} disabled={busy}>Discard and reload</Button>
-				<Button onClick={onSaveAsNew} disabled={busy} color="primary">Save as {copyName(projectName)}</Button>
+				{onSaveAsNew && <Button onClick={onSaveAsNew} disabled={busy} color="primary">Save as {copyName(projectName)}</Button>}
 				<Button onClick={submitOverwrite} disabled={!canOverwrite} color="secondary" variant="contained">Overwrite</Button>
 			</DialogActions>
 		</Dialog>

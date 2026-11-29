@@ -15,7 +15,7 @@ import NamespaceCreateDialog from './NamespaceCreateDialog';
 import TemplateCreateDialog from './TemplateCreateDialog';
 import NamespaceEditDialog from './NamespaceEditDialog';
 import TemplateEditor from './TemplateEditor';
-import { namespaceModel, templateModel } from '../mock/models';
+import { isValidName as libraryNameIsValid } from '../libraryClient';
 import { deepOrange, green, blueGrey, indigo } from '@material-ui/core/colors';
 
 import List from '@material-ui/core/List';
@@ -29,7 +29,6 @@ import Avatar from '@material-ui/core/Avatar';
 import FolderIcon from '@material-ui/icons/Folder';
 import DeleteIcon from '@material-ui/icons/Delete';
 import CodeIcon from '@material-ui/icons/Code';
-import SaveIcon from '@material-ui/icons/Save';
 import ArrowUpwardIcon from '@material-ui/icons/ArrowUpward';
 
 import BottomNavigation from '@material-ui/core/BottomNavigation';
@@ -116,13 +115,32 @@ const AccordionDetails = withStyles((theme) => ({
   },
 }))(MuiAccordionDetails);
 
-const TemplateItem = ({ index, template, namespace, moveUp, deleteTemplate, updateTemplate, showAlert, getTemplateInfo, editorMode, getDoc, getPublicTemplates }) => {
+const TemplateItem = ({ index, template, namespace, moveUp, deleteTemplate, ops, showAlert, getTemplateInfo, editorMode, getDoc, getPublicTemplates }) => {
 
   const classes = useStyles();
   const [open, setOpen] = useState(false);
+  // B-029: the summary has no code; the editor works on the template loaded
+  // from the server, with the revision it was loaded with.
+  const [loaded, setLoaded] = useState(null);
 
   const handleClick = () => {
-    setOpen(true);
+    ops.loadTemplate(namespace, template).then((full) => {
+      if (full) {
+        setLoaded(full);
+        setOpen(true);
+      }
+    });
+  }
+
+  const saveTemplate = (draft, _save, callback=()=>{}) => {
+    ops.saveTemplate(namespace, { ...loaded, ...draft }, (resolved) => setLoaded(resolved)).then((saved) => {
+      if (saved) {
+        setLoaded(saved);
+        callback(true);
+      } else {
+        callback(false, 'Not saved');
+      }
+    });
   }
 
   return (
@@ -148,22 +166,22 @@ const TemplateItem = ({ index, template, namespace, moveUp, deleteTemplate, upda
             ""
           }
         
-          <DeleteButton type='trigger' callback={() => deleteTemplate(template)} />
+          <DeleteButton type='trigger' confirmString={template.name} confirmLabel='template' callback={() => deleteTemplate(template)} />
 
         </ListItemSecondaryAction>
       </ListItem>
-      <TemplateEditor 
+      {loaded && <TemplateEditor
         open={open} 
         setOpen={setOpen} 
-        template={template} 
+        template={loaded}
         namespace={namespace} 
-        saveTemplate={updateTemplate} 
+        saveTemplate={saveTemplate}
         showAlert={showAlert} 
         editorMode={editorMode}
         getTemplateInfo={getTemplateInfo}
         getDoc={getDoc}
         getPublicTemplates={getPublicTemplates}
-      />
+      />}
     </div>
   )
 
@@ -183,72 +201,24 @@ const TemplatePanel = ({ index, namespace, expanded, setExpanded, handleChange, 
 
   const [open, setOpen] = useState(false);
 
-  const { deleteNamespace, moveNamespaceUp, editNamespace, isValidName, itemExists, showAlert, updateNamespace, moveItemUp } = namespaceHook();
+  const { deleteNamespace, moveNamespaceUp, editNamespace, isValidName, showAlert, ops } = namespaceHook();
 
   const createTemplate = ({ name, description }) => {
-    const model = templateModel({ name, description });
-    const templates = namespace.templates;
-    if(isValidName(name)){
-      if(!itemExists({item:model, list:templates})){
-        const copyNamespace = Object.assign({}, namespace);
-        copyNamespace.templates.push(model);
-        updateNamespace(copyNamespace);
-        return true;
-      }
-      showAlert({message:"This template name is already taken!"});
-    } else {
+    if(!isValidName(name)){
       showAlert({message:"Invalid name!"});
+      return false;
     }
-    return false;
-  }
-
-  const updateTemplate = (template, save=false, callback=()=>{}) => {
-    if(isValidName(template.name)){
-
-      const templatesExceptItself = namespace.templates.filter(t => {
-        return template.id !== t.id;
-      })
-      if(!itemExists({item:template, list:templatesExceptItself})){
-        const copyNamespace = Object.assign({}, namespace);
-        const index = copyNamespace.templates.findIndex(t => {
-          return t.id == template.id;
-        });
-        if (index>=0){
-          copyNamespace.templates[index] = template;
-          updateNamespace(copyNamespace, save, callback);
-          return true;
-        } else {
-          showAlert({message:"Cannot updated something that not exists"});
-        }
-      }
+    if(namespace.templates.some(t => t.name === name)){
       showAlert({message:"This template name is already taken!"});
-    } else {
-      showAlert({message:"Invalid name"});
+      return false;
     }
-    callback(false);
-    return false
+    ops.createTemplate(namespace, { name, description });
+    return true;
   }
 
-  const moveUp = (template) => {
-    moveItemUp({
-      item: template,
-      list: namespace.templates,
-      callback: (reodered_templates) => {
-        const copyNamespace = Object.assign({}, namespace);
-        copyNamespace.templates = reodered_templates;
-        updateNamespace(copyNamespace);
-      }
-    })
-  }
+  const moveUp = (template) => ops.moveTemplateUp(namespace, template);
 
-  const deleteTemplate = (template) => {
-    const filtered_templates = namespace.templates.filter(t => {
-      return t.id !== template.id;
-    });
-    const copyNamespace = Object.assign({}, namespace);
-    copyNamespace.templates = filtered_templates;
-    updateNamespace(copyNamespace);
-  }
+  const deleteTemplate = (template) => ops.deleteTemplate(namespace, template);
 
   return (
 
@@ -292,13 +262,13 @@ const TemplatePanel = ({ index, namespace, expanded, setExpanded, handleChange, 
                 namespace.templates.map((template, i) => {
                   return (
                     <TemplateItem 
-                      key={i} 
+                      key={template.id}
                       index={i} 
                       namespace={namespace} 
                       template={template} 
                       moveUp={moveUp} 
                       deleteTemplate={deleteTemplate} 
-                      updateTemplate={updateTemplate} 
+                      ops={ops}
                       showAlert={showAlert} 
                       editorMode={editorMode}
                       getTemplateInfo={getTemplateInfo}
@@ -334,7 +304,7 @@ const TemplatePanel = ({ index, namespace, expanded, setExpanded, handleChange, 
                 : ""
               }
               <BottomNavigationAction label="Edit" onClick={() => editNamespace(namespace)} icon={<EditIcon />} />
-              <DeleteButton type='task' callback={() => deleteNamespace(namespace)} />
+              <DeleteButton type='task' confirmString={namespace.name} confirmLabel='library' callback={() => deleteNamespace(namespace)} />
             </BottomNavigation>
           </Grid>
         </Grid>
@@ -347,15 +317,14 @@ const TemplatePanel = ({ index, namespace, expanded, setExpanded, handleChange, 
 
 export default function TemplateSection({ namespaces, templatesHook, getTemplateInfo, editorMode, getDoc, getPublicTemplates }) {
 
-  const { setNamespaces, deleteNamespace } = templatesHook();
-
+  const ops = templatesHook();
   const [expanded, setExpanded] = useState(null);
   const [open, setOpen] = useState(false);
   const [openEdit, setOpenEdit] = useState(false);
   const [editingNamespace, setEditingNamespace] = useState(false);
   const [popUpAlert, setPopUpAlert] = useState(false);
   const [alert, setAlert] = useState({ message:'', severity:'warning'});
-  const [processing, setProcessing] = useState(false);
+  const processing = false;
 
   const handleChange = (panel) => (event, newExpanded) => {
     setExpanded(newExpanded ? panel : false);
@@ -373,61 +342,39 @@ export default function TemplateSection({ namespaces, templatesHook, getTemplate
     setOpen(true);
   }
 
-  const isValidName = (name) => {
-    if(name.match(/^[a-zA-Z0-9À-ÿ·•_-]+$/)){
-      return true;
-    }
-    return false;
-  }
+  const isValidName = (name) => libraryNameIsValid(name);
 
-  const itemExists = ({ item, list=namespaces }) => {
-    return list.some(n => {
-      return (n.id == item.id || n.name == item.name);
-    });
-    return false;
-  }
+  const nameTaken = (name, exceptId=null) => namespaces.some(n => n.name === name && n.id !== exceptId);
 
+  // B-029: every change below is sent at once, alone; there is no "save all".
   const createNamespace = ({ name, description }) => {
-    if(isValidName(name)){
-      const model = namespaceModel({ name, description });
-      if(!itemExists({ item:model })){
-        const copyNamespaces = Object.assign([], namespaces);
-        copyNamespaces.push(model);
-        setNamespaces(copyNamespaces);
-        setOpen(false);
-        return true
-      }
-      showAlert({message: "Namespace already exists"});
-    } else {
+    if(!isValidName(name)){
       showAlert({message: "Invalid name"});
+      return false;
     }
-    return false;
-      
+    if(nameTaken(name)){
+      showAlert({message: "Namespace already exists"});
+      return false;
+    }
+    ops.createLibrary({ name, description });
+    setOpen(false);
+    return true;
   }
 
-  const updateNamespace = (namespace, save=false, callback=()=>{}) => {
-    if(isValidName(namespace.name)){
-      const copyNamespaces = Object.assign([], namespaces);
-      const index = copyNamespaces.findIndex(n => {
-        return n.id == namespace.id;
-      });
-      if (index>=0){
-        const namespacesExceptItself = copyNamespaces.filter(n => {
-          return n.id !== namespace.id;
-        });
-        if(!itemExists({ item:namespace, list:namespacesExceptItself })){
-          copyNamespaces[index] = namespace;
-          setNamespaces(copyNamespaces, save, callback);
-          return true;
-        }
-        showAlert({message: "Namespace already exists"});
-      }
-    } else {
+  // Called by NamespaceEditDialog with an edited copy (it keeps id and revision).
+  const updateNamespace = (namespace) => {
+    if(!isValidName(namespace.name)){
       showAlert({message: "Invalid name"});
+      return false;
     }
-    callback(false);
-    return false;
-      
+    if(nameTaken(namespace.name, namespace.id)){
+      showAlert({message: "Namespace already exists"});
+      return false;
+    }
+    ops.updateLibrary(namespace, {
+      name: namespace.name, description: namespace.description, visible: !!namespace.visible,
+    });
+    return true;
   }
 
   const editNamespace = (namespace) => {
@@ -435,61 +382,25 @@ export default function TemplateSection({ namespaces, templatesHook, getTemplate
     setOpenEdit(true);
   }
 
-  const handleSave = () => {
-
-    const callback = (ok, message) => {
-      setProcessing(false);
-      if(ok){
-        showAlert({message: "Saved", severity: "success"});
-      } else {
-        showAlert({message, severity: "error"});
-      }
-    }
-    setProcessing(true);
-    setNamespaces(namespaces, true, callback);
-  }
-
-  const moveItemUp = ({ item, list, callback }) => {
-    const copyList = Object.assign([], list);
-    const index = copyList.findIndex(n => {
-      return n.id == item.id;
-    });
-    if(index>0){
-      const aboveItem = copyList[index-1];
-      copyList[index-1] = copyList[index];
-      copyList[index] = aboveItem;
-      callback(copyList);
-    }
-  }
-
   const moveNamespaceUp = (namespace) => {
-    moveItemUp({
-      item: namespace,
-      list: namespaces,
-      callback: (reodered_namespaces) => {
-        setNamespaces(reodered_namespaces);
-        setExpanded(expanded-1);
-      }
+    ops.moveLibraryUp(namespace).then((moved) => {
+      if (moved) setExpanded(expanded-1);
     });
   }
 
   const handleDeleteNamespace = (namespace) => {
-    deleteNamespace(namespace);
+    ops.deleteLibrary(namespace);
     setExpanded(null);
   }
 
   const namespaceHook = () => {
     return {
-      createNamespace,
-      updateNamespace,
       moveNamespaceUp,
       deleteNamespace: handleDeleteNamespace,
       editNamespace,
       showAlert,
       isValidName,
-      itemExists,
-      setNamespaces,
-      moveItemUp
+      ops,
     }
   }
 
@@ -512,9 +423,6 @@ export default function TemplateSection({ namespaces, templatesHook, getTemplate
           <Grid item>
             <Box component="span" m={1}>
               <Typography>
-                <IconButton disabled={processing} onClick={handleSave} aria-label="save templates" >
-                  <SaveIcon />
-                </IconButton>
                 <IconButton disabled={processing} onClick={handleClick} aria-label="add library" >
                   <AddIcon  />
                 </IconButton>
@@ -530,7 +438,7 @@ export default function TemplateSection({ namespaces, templatesHook, getTemplate
         namespaces.map((namespace, i) => {
           return (
             <TemplatePanel 
-              key={i} 
+              key={namespace.id}
               index={i} 
               namespace={namespace} 
               expanded={expanded} 

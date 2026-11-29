@@ -153,18 +153,20 @@ class Server {
 
 	}
 
-	saveTemplates({ templates, success, error }) {
+	// B-029: granular library/template API. error() receives { status, data, message }.
+	libraryRequest({ method, path, data, success, error }) {
 
 		const conn = this.getConnection();
 
-		conn.post('/templates', templates).then(r => {
+		conn.request({ method, url: path, data }).then(r => {
 			success(r.data)
 		}).catch(function(e) {
-			try {
-				error(e.response.data.detail);
-			} catch {
-				error(e.message);
-			}
+			const response = e.response || {};
+			error({
+				status: response.status || 0,
+				data: response.data || {},
+				message: (response.data && response.data.detail) || e.message,
+			});
 		})
 
 	}

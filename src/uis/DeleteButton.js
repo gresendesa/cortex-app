@@ -7,7 +7,7 @@ import IconButton from '@material-ui/core/IconButton';
 import DeleteOutlineIcon from '@material-ui/icons/DeleteOutline';
 import DeleteTwoToneIcon from '@material-ui/icons/DeleteTwoTone';
 
-export default function DeleteButton({ type='task', callback, confirmString }) {
+export default function DeleteButton({ type='task', callback, confirmString, confirmLabel, prompt=(m) => window.prompt(m) }) {
 
 	const [tryDel, setTryDel] = useState(false);
 
@@ -18,9 +18,16 @@ export default function DeleteButton({ type='task', callback, confirmString }) {
 		}, 1000);
 	}
 
+	// B-029: with confirmLabel (library/template), the second click asks for the
+	// name, like the project deletion; without it the old double click is kept.
 	const handleClick = () => {
 		if (tryDel) {
-			callback();
+			if (confirmLabel && confirmString) {
+				const typed = prompt(`Type '${confirmString}' to delete this ${confirmLabel}`);
+				if (typed === confirmString) callback();
+			} else {
+				callback();
+			}
 		} else {
 			activePermanentDel();
 		}

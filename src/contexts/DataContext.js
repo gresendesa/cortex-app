@@ -389,12 +389,12 @@ class DataContextProvider extends Component {
 		}*/
 	}
 
-	saveTemplates = ({ templates, success=()=>{}, error=()=>{} }) => {
+	libraryRequest = ({ method, path, data, success=()=>{}, error=()=>{} }) => {
 		if(this.state.token!==null){
 			const server = new Server({ token: this.state.token });
-			server.saveTemplates({ templates, success, error })
+			server.libraryRequest({ method, path, data, success, error })
 		} else {
-			error("sem token");
+			error({ status: 0, data: {}, message: "sem token" });
 		}
 	}
 
@@ -467,7 +467,7 @@ class DataContextProvider extends Component {
 											buildLocalCode: this.buildLocalCode,
 											getActionCode: this.getActionCode,
 											getTemplates: this.getTemplates,
-											saveTemplates: this.saveTemplates,
+											libraryRequest: this.libraryRequest,
 											setIsUserSuper: this.setIsUserSuper,
 											version: this.version,
 											addCollaborator: this.addCollaborator,
