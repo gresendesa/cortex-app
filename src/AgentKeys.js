@@ -12,10 +12,16 @@ import Server from './server';
 
 const MCP_ENDPOINT = 'https://mcp.macrosoft.website/mcp';
 const KEYS_PER_PAGE = 3;
-const ACTIVE_SCOPES = [
+// Marcados por padrão numa chave nova.
+export const DEFAULT_SCOPES = [
   'projects:read', 'projects:write', 'projects:build', 'projects:collaborators:add',
   'projects:publish', 'libraries:read', 'public-resources:read', 'genjin-docs:read'
 ];
+// B-027 (SPR-2026-15): opt-in, nunca adicionados a chaves existentes.
+export const OPT_IN_SCOPES = {
+  'projects:versions:default': 'Lets the agent change which version of your projects is the default (imports, public use, Launch and publish). Owner projects only.',
+};
+const ACTIVE_SCOPES = [...DEFAULT_SCOPES, ...Object.keys(OPT_IN_SCOPES)];
 const defaultServerFactory = value => new Server({ token: value });
 
 const useStyles = makeStyles(theme => ({
@@ -180,7 +186,7 @@ export default function AgentKeys({ token, serverFactory = defaultServerFactory 
   const [secret, setSecret] = useState(null);
   const [message, setMessage] = useState(null);
   const [page, setPage] = useState(1);
-  const [scopes, setScopes] = useState(ACTIVE_SCOPES);
+  const [scopes, setScopes] = useState(DEFAULT_SCOPES);
 
   const loadKeys = useCallback(() => {
     setLoading(true);
@@ -303,8 +309,9 @@ export default function AgentKeys({ token, serverFactory = defaultServerFactory 
           <Box mt={2}>
             <Typography className={classes.scopeHeading}>Allowed capabilities</Typography>
             <Box className={classes.scopeGrid}>
-              {ACTIVE_SCOPES.map(scope => <FormControlLabel className={classes.scopeOption} key={scope} control={<Checkbox size="small" color="primary" checked={scopes.includes(scope)} onChange={() => setScopes(current => current.includes(scope) ? current.filter(value => value !== scope) : [...current, scope])} />} label={scope} />)}
+              {ACTIVE_SCOPES.map(scope => <FormControlLabel className={classes.scopeOption} key={scope} title={OPT_IN_SCOPES[scope] || undefined} control={<Checkbox size="small" color="primary" inputProps={{ 'aria-label': scope }} checked={scopes.includes(scope)} onChange={() => setScopes(current => current.includes(scope) ? current.filter(value => value !== scope) : [...current, scope])} />} label={scope} />)}
             </Box>
+            {Object.entries(OPT_IN_SCOPES).map(([scope, help]) => <Typography key={scope} variant="caption" className={`${classes.muted} ${classes.safetyNote}`}><code>{scope}</code> is off by default: {help} Existing keys never gain it; create a new key to grant it.</Typography>)}
           </Box>
           <Typography variant="caption" className={`${classes.muted} ${classes.safetyNote}`}>Project edits and publishes use exact revisions and audit records. No delete, collaborator removal, library write, or execution capability is granted.</Typography>
         </CardContent>

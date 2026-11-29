@@ -20,17 +20,34 @@ import ArrowBackIcon from '@material-ui/icons/ArrowBack';
 import CodeIcon from '@material-ui/icons/Code';
 import AccountTreeIcon from '@material-ui/icons/AccountTree';
 import AceEditor, { diff as DiffEditor } from 'react-ace';
-import 'ace-builds/webpack-resolver';
-import 'ace-builds/src-noconflict/mode-javascript';
+import './aceResolver';
 import 'ace-builds/src-noconflict/theme-monokai';
 
 import BuildPanel from './uis/BuildPanel';
 import { ConfirmDialog, RegisterVersionDialog, VersionSelector } from './uis/VersionSelector';
 import { suggestedVersionName, versionErrorMessage, versionPath } from './versionClient';
+import { DRAFT_TAB_SIZE, applyDraftMode, applyDraftModeToSplit } from './versionEditor';
 
-export function CompareDialog({ open, comparison, onClose }) {
+// Faixa clara com texto escuro (o tema do app pinta texto claro): contraste > 7:1.
+const BAND_TEXT = '#3e2723';
+const bandButton = { color: BAND_TEXT, borderColor: '#8d6e63' };
+
+function SideBySide({ before, after, genjin, name }) {
+	const lines = Math.max(String(before).split('\n').length, String(after).split('\n').length);
+	const height = `${Math.min(60, Math.max(6, lines + 1) * 1.6)}vh`;
+	return (
+		<DiffEditor value={[before, after]} mode="text" theme="monokai" width="100%" height={height}
+			readOnly name={name} tabSize={DRAFT_TAB_SIZE} setOptions={{ showPrintMargin: false, useWorker: false }}
+			onLoad={(split) => applyDraftModeToSplit(split, genjin)} />
+	);
+}
+
+export function CompareDialog({ open, comparison, onClose, genjin = false }) {
 	if (!open) return null;
 	const code = comparison && comparison.code;
+	const segments = (comparison && comparison.segments) || [];
+	// Em ctrl não há /macro/code: o código vem por trigger, em `segments`.
+	const showCode = code && (code.changed || code.before || code.after);
 	return (
 		<Dialog open fullScreen onClose={onClose}>
 			<AppBar style={{ position: 'relative', background: '#37474f' }}>
@@ -46,12 +63,23 @@ export function CompareDialog({ open, comparison, onClose }) {
 				{comparison && comparison.identical && (
 					<Typography data-testid="compare-identical">Conteúdo idêntico.</Typography>
 				)}
-				{comparison && code && (
+				{comparison && showCode && (
 					<>
 						<Typography variant="subtitle2">Código {code.changed ? '' : '(sem mudanças)'}</Typography>
-						<DiffEditor value={[code.before, code.after]} mode="javascript" theme="monokai"
-							width="100%" height="60vh" readOnly name="version-diff" setOptions={{ showPrintMargin: false }} />
+						<SideBySide before={code.before} after={code.after} genjin={genjin} name="version-diff" />
 					</>
+				)}
+				{comparison && segments.map((segment, index) => (
+					<Box mt={2} key={segment.path} data-testid="compare-segment">
+						<Typography variant="subtitle2">
+							{segment.label}{segment.change === 'added' ? ' (novo)' : segment.change === 'removed' ? ' (removido)' : ''}
+							{segment.truncated ? ' (truncado)' : ''}
+						</Typography>
+						<SideBySide before={segment.before} after={segment.after} genjin={false} name={`version-diff-${index}`} />
+					</Box>
+				))}
+				{comparison && comparison.segments_truncated && (
+					<Typography variant="body2">Só os primeiros {segments.length} de {comparison.segment_count} triggers alterados aparecem.</Typography>
 				)}
 				{comparison && (
 					<Box mt={2} data-testid="compare-changes">
@@ -173,23 +201,24 @@ export default function VersionView({ projectId, versionId, client, getBuild, ge
 					</ButtonGroup>
 				</Toolbar>
 			</AppBar>
-			<Box data-testid="version-band" style={{ background: '#fff3e0', padding: '6px 12px', display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
-				<Typography variant="body2" style={{ flex: 1 }}>
+			<Box data-testid="version-band" style={{ background: '#fff3e0', color: BAND_TEXT, padding: '6px 12px', display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+				<Typography variant="body2" style={{ flex: 1, color: BAND_TEXT }}>
 					Versão <b>{version.name}</b>{version.is_default ? ' (★ padrão)' : ''}, somente leitura.
 					{version.description ? ` ${version.description}` : ''}
 				</Typography>
-				<Button size="small" variant="outlined" disabled={busy} onClick={openCompare}>Comparar com rascunho</Button>
-				<Button size="small" variant="outlined" disabled={busy} onClick={openRestore}>Restaurar no rascunho</Button>
+				<Button size="small" variant="outlined" style={bandButton} disabled={busy} onClick={openCompare}>Comparar com rascunho</Button>
+				<Button size="small" variant="outlined" style={bandButton} disabled={busy} onClick={openRestore}>Restaurar no rascunho</Button>
 				{canManage && !version.is_default && (
-					<Button size="small" variant="outlined" disabled={busy} onClick={doSetDefault}>Definir como padrão</Button>
+					<Button size="small" variant="outlined" style={bandButton} disabled={busy} onClick={doSetDefault}>Definir como padrão</Button>
 				)}
 				<Button size="small" variant="contained" disabled={busy} onClick={() => navigate(versionPath(projectId, null))}>Voltar ao rascunho</Button>
 			</Box>
-			<AceEditor mode="javascript" theme={theme} value={macro.code || ''} readOnly name="version-code"
-				width="100%" height="calc(100vh - 110px)" fontSize={20} showPrintMargin={false}
-				setOptions={{ highlightActiveLine: false }} />
+			<AceEditor mode="text" theme={theme} value={macro.code || ''} readOnly name="version-code"
+				width="100%" height="calc(100vh - 110px)" fontSize={20} showPrintMargin={false} tabSize={DRAFT_TAB_SIZE}
+				onLoad={(editor) => applyDraftMode(editor, genjin)}
+				setOptions={{ highlightActiveLine: false, useWorker: false }} />
 
-			<CompareDialog open={comparison !== undefined} comparison={comparison} onClose={() => setComparison(undefined)} />
+			<CompareDialog open={comparison !== undefined} comparison={comparison} genjin={genjin} onClose={() => setComparison(undefined)} />
 			<ConfirmDialog open={restoring} busy={busy} title={`Restaurar "${version.name}" no rascunho?`}
 				text="O conteúdo do rascunho será substituído pelo desta versão. O rascunho atual fica guardado num snapshot e pode ser registrado como versão antes."
 				confirmLabel="Restaurar" onConfirm={doRestore} onClose={() => setRestoring(false)}>

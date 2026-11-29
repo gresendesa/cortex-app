@@ -38,6 +38,7 @@ import FormatAlignRightIcon from '@material-ui/icons/FormatAlignRight';
 
 //import { cortexMacroModCommands } from './data/CortexMacroModCommands';
 import { plainCortexMacroModCommands } from './data/PlainCortexMacroModCommands';
+import { withIndentedInsert } from './data/indentedCompletions';
 
 import InfoButton from './uis/InfoButton';
 import BackButton from './uis/BackButton';
@@ -50,7 +51,7 @@ import ChangeThemeButton from './uis/ChangeThemeButton';
 import { onLoadAce, editorThemer } from './uis/utils';
 
 import AceEditor from "react-ace";
-import "ace-builds/webpack-resolver";
+import './aceResolver';
 import "ace-builds/src-noconflict/ext-searchbox";
 import "ace-builds/src-noconflict/mode-javascript";
 
@@ -443,7 +444,7 @@ const Transition = React.forwardRef(function Transition(props, ref) {
 
   var CortexCompleter = {
       getCompletions: function(editor, session, pos, prefix, callback) {
-          var completions = plainCortexMacroModCommands;
+          var completions = withIndentedInsert(plainCortexMacroModCommands);
           callback(null, completions);
       }
   }

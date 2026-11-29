@@ -3,12 +3,12 @@ import { fireEvent, render, screen, wait } from '@testing-library/react';
 
 jest.mock('react-ace', () => {
 	const React = require('react');
-	const Ace = (props) => <pre data-testid={`ace-${props.name}`}>{props.value}</pre>;
-	const diff = (props) => <pre data-testid="ace-diff">{props.value.join('|')}</pre>;
+	const Ace = (props) => <pre data-testid={`ace-${props.name}`} data-mode={props.mode} data-tab={props.tabSize}>{props.value}</pre>;
+	const diff = (props) => <pre data-testid="ace-diff" data-mode={props.mode}>{props.value.join('|')}</pre>;
 	return { __esModule: true, default: Ace, diff };
 });
 jest.mock('./uis/BuildPanel', () => () => null);
-jest.mock('ace-builds/webpack-resolver', () => ({}));
+jest.mock('./aceResolver', () => ({}));
 jest.mock('ace-builds/src-noconflict/mode-javascript', () => ({}));
 jest.mock('ace-builds/src-noconflict/theme-monokai', () => ({}));
 
@@ -97,4 +97,47 @@ test('restore without registering skips the extra version', async () => {
 	fireEvent.click(screen.getByText('Restaurar'));
 	await wait(() => expect(client.restore).toHaveBeenCalled());
 	expect(client.create).not.toHaveBeenCalled();
+});
+
+
+test('band text is dark on the light band and the viewer does not use the javascript mode', async () => {
+	setup();
+	await wait(() => screen.getByTestId('version-band'));
+	const band = screen.getByTestId('version-band');
+	expect(band.style.color).toBe('rgb(62, 39, 35)');
+	expect(screen.getByText('Comparar com rascunho').closest('button').style.color).toBe('rgb(62, 39, 35)');
+	const editor = screen.getByTestId('ace-version-code');
+	expect(editor.getAttribute('data-mode')).not.toBe('javascript');
+	expect(editor.getAttribute('data-tab')).toBe('2');
+});
+
+test('ctrl comparison hides the empty code pane and shows each changed trigger side by side', () => {
+	const { CompareDialog } = require('./VersionView');
+	render(<CompareDialog open onClose={jest.fn()} comparison={{
+		before: { kind: 'version', name: 'com-trigger' }, after: { kind: 'draft' }, identical: false,
+		code: { before: '', after: '', changed: false },
+		segments: [{ path: '/macro/tasks/0/triggers/main/0/action', label: 'colher › loop › t', change: 'changed',
+			before: 'LOG(1);', after: 'LOG(2);', truncated: false }],
+		segment_count: 1, segments_truncated: false, changes: [], change_count: 0,
+	}} />);
+	expect(screen.queryByText(/Código/)).toBeNull();
+	expect(screen.getByTestId('compare-segment').textContent).toContain('colher › loop › t');
+	expect(screen.getByTestId('ace-diff').textContent).toBe('LOG(1);|LOG(2);');
+	expect(screen.getByTestId('ace-diff').getAttribute('data-mode')).not.toBe('javascript');
+});
+
+test('versionEditor applies the draft mode without the javascript worker', () => {
+	const { applyDraftMode } = require('./versionEditor');
+	const calls = {};
+	const session = {
+		setUseWorker: (v) => { calls.worker = v; }, setMode: (m) => { calls.mode = m; },
+		setTabSize: (v) => { calls.tab = v; }, clearAnnotations: () => { calls.cleared = true; },
+	};
+	applyDraftMode({ getSession: () => session }, true);
+	expect(calls.worker).toBe(false);
+	expect(calls.tab).toBe(2);
+	expect(calls.cleared).toBe(true);
+	expect(calls.mode.constructor.name).toBe('GenjinMode');
+	applyDraftMode({ getSession: () => session }, false);
+	expect(calls.mode.constructor.name).toBe('MacroModHighlight');
 });

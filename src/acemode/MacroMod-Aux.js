@@ -1,6 +1,8 @@
-import 'brace/mode/java';
+// B-031: um único Ace (ace-builds). Antes vinha de brace, um segundo Ace no bundle.
+import ace from 'ace-builds';
+import 'ace-builds/src-noconflict/mode-java';
 
-export class CustomHighlightRules extends window.ace.acequire("ace/mode/text_highlight_rules").TextHighlightRules {
+export class CustomHighlightRules extends ace.require("ace/mode/text_highlight_rules").TextHighlightRules {
 	constructor() {
 		super();
 		
@@ -26,7 +28,7 @@ export class CustomHighlightRules extends window.ace.acequire("ace/mode/text_hig
 		    ];
 		}
 
-		var DocCommentHighlightRules = window.ace.acequire("ace/mode/doc_comment_highlight_rules").DocCommentHighlightRules;
+		var DocCommentHighlightRules = ace.require("ace/mode/doc_comment_highlight_rules").DocCommentHighlightRules;
 		var identifierRe = "[a-zA-Z\\$_\u00a1-\uffff][a-zA-Z\\d\\$_\u00a1-\uffff]*";
 
 		var keywordMapper = this.createKeywordMapper({
@@ -413,7 +415,7 @@ export class CustomHighlightRules extends window.ace.acequire("ace/mode/text_hig
 
 }
 
-export default class MacroModHighlight extends window.ace.acequire('ace/mode/java').Mode {
+export default class MacroModHighlight extends ace.require('ace/mode/java').Mode {
 	constructor() {
 		super();
 		this.HighlightRules = CustomHighlightRules;

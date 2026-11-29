@@ -17,11 +17,10 @@ import TemplateForm from './uis/TemplateForm';
 import { DataContext } from './contexts/DataContext';
 import LinearProgress from '@material-ui/core/LinearProgress';
 
-import brace from 'brace';
 import AceEditor from 'react-ace';
 import MacroModHighlight from './acemode/MacroMod.js'
 
-import 'brace/theme/github';
+import 'ace-builds/src-noconflict/theme-github';
 import { plainMacroModel } from './mock/models';
 
 export default function Routes({ context }) {

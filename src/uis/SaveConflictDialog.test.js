@@ -77,3 +77,25 @@ test('a 428 only offers reloading', () => {
 	fireEvent.click(screen.getByText('Reload'));
 	expect(h.onReload).toHaveBeenCalledTimes(1);
 });
+
+test('wrongEditor redirects a project opened in the other editor', () => {
+	const { wrongEditor } = require('../saveConflict');
+	const ctrl = { id: 1, macro: { protocol: 'CTRL', tasks: [] } };
+	const flat = { id: 2, macro: { protocol: 'NONE', code: '' } };
+	expect(wrongEditor(flat, true)).toBe(true);
+	expect(wrongEditor(ctrl, false)).toBe(true);
+	expect(wrongEditor(flat, false)).toBe(false);
+	expect(wrongEditor(ctrl, true)).toBe(false);
+	expect(wrongEditor(undefined, true)).toBe(false);
+});
+
+test('editor routes match numeric project URLs', () => {
+	const { matchPath } = require('react-router');
+	const { PROJECT_ROUTES } = require('../saveConflict');
+	const match = (url, path, exact = false) => matchPath(url, { path, exact });
+	expect(match('/project/flat/2179', PROJECT_ROUTES.flat).params.id).toBe('2179');
+	expect(match('/project/2180', PROJECT_ROUTES.ctrl, true).params.id).toBe('2180');
+	expect(match('/project/genjin/2125', PROJECT_ROUTES.genjin).params.id).toBe('2125');
+	expect(match('/project/genjin/2125', PROJECT_ROUTES.ctrl, true)).toBeNull();
+	expect(match('/project/flat/abc', PROJECT_ROUTES.flat)).toBeNull();
+});

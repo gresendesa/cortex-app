@@ -28,7 +28,7 @@ import AceEditor from "react-ace";
 
 import BackButton from './BackButton';
 
-import "ace-builds/webpack-resolver";
+import '../aceResolver';
 import "ace-builds/src-noconflict/mode-javascript";
 
 import "ace-builds/src-noconflict/theme-ambiance";
@@ -98,6 +98,7 @@ import { eventModel } from '../mock/models';
 import FormatAlignRightIcon from '@material-ui/icons/FormatAlignRight';
 
 import { cortexMacroModCommands } from '../data/CortexMacroModCommands';
+import { withIndentedInsert } from '../data/indentedCompletions';
 
 import AddTemplateButton from './AddTemplateButton';
 
@@ -218,7 +219,7 @@ export default function TemplateEditor({ open, setOpen, template, namespace, sav
 
   var CortexCompleter = {
       getCompletions: function(editor, session, pos, prefix, callback) {
-          var completions = cortexMacroModCommands;
+          var completions = withIndentedInsert(cortexMacroModCommands);
           callback(null, completions);
       }
   }
@@ -400,7 +401,7 @@ export default function TemplateEditor({ open, setOpen, template, namespace, sav
 
               <List aria-label="main mailbox folders">
                 <ListItem>
-                  <TextField margin="dense" value={name} small="small" onChange={handleTemplateNameChange} label="Action name" variant="outlined" />  
+                  <TextField margin="dense" value={name} small="small" onChange={handleTemplateNameChange} label="Template name" variant="outlined" />
                 </ListItem>
                 <ListItem>
                   <TextField

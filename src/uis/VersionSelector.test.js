@@ -53,3 +53,11 @@ test('manage drawer cannot delete the default version', () => {
 	fireEvent.click(screen.getByTestId('delete-2'));
 	expect(onDelete).toHaveBeenCalledWith(expect.objectContaining({ id: 2 }));
 });
+
+test('manage drawer sets another version as default, but not the current default', () => {
+	const onSetDefault = jest.fn();
+	render(<ManageVersionsDrawer open data={data()} onUpdate={jest.fn()} onDelete={jest.fn()} onSetDefault={onSetDefault} onClose={jest.fn()} />);
+	expect(screen.queryByTestId('set-default-1')).toBeNull();
+	fireEvent.click(screen.getByTestId('set-default-2'));
+	expect(onSetDefault).toHaveBeenCalledWith(expect.objectContaining({ id: 2 }));
+});

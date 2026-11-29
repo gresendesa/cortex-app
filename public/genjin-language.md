@@ -43,12 +43,12 @@ Todo programa Genjin é uma árvore de **blocos de execução**. Cada bloco segu
 ```mermaid
 graph LR
     A([Início]) --> B[Executa o proc]
-    B --> C{Captura o código\nde saída na variável}
+    B --> C{Captura o código<br/>de saída na variável}
     C -->|tem case| D[Bloco filho]
     D --> E{Repetir?}
     C -->|sem case| E
     E -->|está no while| B
-    E -->|não| F([Passa o código\npara o pai])
+    E -->|não| F([Passa o código<br/>para o pai])
 ```
 
 1. **Executa** o procedimento associado ao bloco

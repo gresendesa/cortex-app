@@ -106,8 +106,8 @@ export function RegisterVersionDialog({ open, title = 'Registrar versão do rasc
 	);
 }
 
-// Owner-only drawer: description, rename and delete.
-export function ManageVersionsDrawer({ open, data, busy = false, onUpdate, onDelete, onClose }) {
+// Owner-only drawer: description, rename, set as default and delete.
+export function ManageVersionsDrawer({ open, data, busy = false, onUpdate, onDelete, onSetDefault, onClose }) {
 	const [editing, setEditing] = useState({});
 	const versions = (data && data.versions) || [];
 	useEffect(() => {
@@ -133,6 +133,10 @@ export function ManageVersionsDrawer({ open, data, busy = false, onUpdate, onDel
 								<div style={{ textAlign: 'right' }}>
 									<Button size="small" disabled={busy || !changed || !isValidVersionName(field(v.id, 'name'))}
 										onClick={() => onUpdate(v, editing[v.id])}>Salvar</Button>
+									{onSetDefault && !v.is_default && (
+										<Button size="small" disabled={busy} data-testid={`set-default-${v.id}`}
+											onClick={() => onSetDefault(v)}>Definir como padrão</Button>
+									)}
 									<IconButton size="small" disabled={busy || v.is_default} title={v.is_default
 										? 'A versão padrão não pode ser excluída' : 'Excluir versão'}
 										data-testid={`delete-${v.id}`} onClick={() => onDelete(v)}>

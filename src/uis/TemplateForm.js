@@ -49,6 +49,7 @@ import { LinesGetter } from '../Indenter';
 import FormatAlignRightIcon from '@material-ui/icons/FormatAlignRight';
 
 import { cortexMacroModCommands } from '../data/CortexMacroModCommands';
+import { withIndentedInsert } from '../data/indentedCompletions';
 
 export default function TemplateForm() {
   
@@ -113,7 +114,7 @@ export default function TemplateForm() {
 
   var CortexCompleter ={
       getCompletions: function(editor, session, pos, prefix, callback) {
-          var completions = cortexMacroModCommands;
+          var completions = withIndentedInsert(cortexMacroModCommands);
           callback(null, completions);
       }
   }

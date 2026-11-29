@@ -1,11 +1,13 @@
-import 'brace/mode/java';
+// B-031: um único Ace (ace-builds). Antes vinha de brace, um segundo Ace no bundle.
+import ace from 'ace-builds';
+import 'ace-builds/src-noconflict/mode-java';
 
-class GenjinHighlightRules extends window.ace.acequire("ace/mode/text_highlight_rules").TextHighlightRules {
+class GenjinHighlightRules extends ace.require("ace/mode/text_highlight_rules").TextHighlightRules {
 	constructor() {
 		super();
 
-		var oop = window.ace.acequire("ace/lib/oop");
-		var TextHighlightRules = window.ace.acequire("ace/mode/text_highlight_rules").TextHighlightRules;
+		var oop = ace.require("ace/lib/oop");
+		var TextHighlightRules = ace.require("ace/mode/text_highlight_rules").TextHighlightRules;
 
 		var identifierRe = "[a-zA-Z_\u00a1-\uffff][a-zA-Z\\d_\u00a1-\uffff]*";
 
@@ -173,7 +175,7 @@ class GenjinHighlightRules extends window.ace.acequire("ace/mode/text_highlight_
 	}
 }
 
-export default class GenjinMode extends window.ace.acequire('ace/mode/java').Mode {
+export default class GenjinMode extends ace.require('ace/mode/java').Mode {
 	constructor() {
 		super();
 		this.HighlightRules = GenjinHighlightRules;

@@ -25,7 +25,7 @@ import TextField from '@material-ui/core/TextField';
 import translateTriggerGroup from './utils';
 import { triggerModel } from '../mock/models'
 import AceEditor from "react-ace";
-import "ace-builds/webpack-resolver";
+import '../aceResolver';
 import "ace-builds/src-noconflict/ext-searchbox";
 import "ace-builds/src-noconflict/mode-javascript";
 import "ace-builds/src-noconflict/ext-language_tools";
@@ -53,6 +53,7 @@ import { eventModel } from '../mock/models';
 import FormatAlignRightIcon from '@material-ui/icons/FormatAlignRight';
 
 import { cortexMacroModCommands } from '../data/CortexMacroModCommands';
+import { withIndentedInsert } from '../data/indentedCompletions';
 
 import IconTipButton from './IconTipButton';
 import InfoButton from './InfoButton';
@@ -309,7 +310,7 @@ export default function TriggerForm({ project, task, trigger, open, toggleEditor
 
   var CortexCompleter ={
       getCompletions: function(editor, session, pos, prefix, callback) {
-          var completions = cortexMacroModCommands;
+          var completions = withIndentedInsert(cortexMacroModCommands);
           callback(null, completions);
       }
   }

@@ -64,3 +64,24 @@ test('publishes the dedicated production MCP endpoint', async () => {
   expect(screen.getByText('https://mcp.macrosoft.website/mcp')).toBeTruthy();
   expect(screen.getByLabelText('MCP client configuration').textContent).toContain('https://mcp.macrosoft.website/mcp');
 });
+
+test('the default-version scope is opt-in when creating a key', async () => {
+  const api = apiFactory();
+  const requested = [];
+  const create = api.createAgentKey;
+  api.createAgentKey = options => {
+    requested.push(options.scopes);
+    create({ ...options, success: response => options.success({ ...response, id: `key-${requested.length}` }) });
+  };
+  render(<AgentKeys token="django-test-token" serverFactory={() => api} />);
+  expect(await screen.findByText('No MCP keys yet.')).toBeTruthy();
+  const optIn = screen.getByLabelText('projects:versions:default');
+  expect(optIn.checked).toBe(false);
+  fireEvent.click(screen.getByText('Generate'));
+  fireEvent.click(screen.getByText('I stored it securely'));
+  fireEvent.click(optIn);
+  fireEvent.click(screen.getByText('Generate'));
+  expect(requested[0]).not.toContain('projects:versions:default');
+  expect(requested[0]).toContain('projects:publish');
+  expect(requested[1]).toContain('projects:versions:default');
+});

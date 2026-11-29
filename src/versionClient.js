@@ -78,7 +78,7 @@ export function versionErrorMessage(error) {
 		revision_required: 'Este editor está desatualizado. Recarregue a página.',
 		default_version: 'A versão padrão não pode ser excluída.',
 		owner_required: 'Só o dono do projeto pode fazer isso.',
-		versions_not_supported: 'Versões só existem em projetos flat e Genjin.',
+		versions_not_supported: 'Esta operação não está disponível para projetos ctrl (versões ctrl são somente leitura no editor).',
 	};
 	return messages[code] || error.message || (error.data && error.data.detail) || 'Erro desconhecido';
 }

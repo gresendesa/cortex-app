@@ -40,6 +40,7 @@ import FormatAlignRightIcon from '@material-ui/icons/FormatAlignRight';
 
 //import { cortexMacroModCommands } from './data/CortexMacroModCommands';
 import { plainCortexMacroModCommands } from './data/PlainCortexMacroModCommands';
+import { withIndentedInsert } from './data/indentedCompletions';
 
 import InfoButton from './uis/InfoButton';
 import BackButton from './uis/BackButton';
@@ -53,7 +54,7 @@ import { onLoadAce, editorThemer } from './uis/utils';
 import GenjinMode from './acemode/GenjinMode';
 
 import AceEditor from "react-ace";
-import "ace-builds/webpack-resolver";
+import './aceResolver';
 import "ace-builds/src-noconflict/ext-searchbox";
 import "ace-builds/src-noconflict/mode-javascript";
 
@@ -467,6 +468,15 @@ export function Editor({ project, saveMacro, getBuild, getTemplateInfo, getPubli
     }).catch(versionFailure);
   };
 
+  const setDefaultVersion = (version) => {
+    setProcessing(true);
+    versions.setDefault(project.id, version.id).then(() => {
+      setProcessing(false);
+      alert().show({message: `"${version.name}" agora é a versão padrão`, severity: "success"});
+      refreshVersions().catch(() => {});
+    }).catch(versionFailure);
+  };
+
   const deleteVersion = () => {
     const version = pendingDelete;
     setProcessing(true);
@@ -480,7 +490,7 @@ export function Editor({ project, saveMacro, getBuild, getTemplateInfo, getPubli
 
   var CortexCompleter = {
       getCompletions: function(editor, session, pos, prefix, callback) {
-          var completions = plainCortexMacroModCommands;
+          var completions = withIndentedInsert(plainCortexMacroModCommands);
           callback(null, completions);
       }
   }
@@ -784,7 +794,8 @@ export function Editor({ project, saveMacro, getBuild, getTemplateInfo, getPubli
         text="A versão some da lista; o nome fica livre para outra versão." confirmLabel="Excluir"
         onConfirm={deleteVersion} onClose={() => setPendingDelete(null)} />
       <ManageVersionsDrawer open={manageOpen} data={versionsData} busy={processing}
-        onUpdate={updateVersion} onDelete={(version) => setPendingDelete(version)} onClose={() => setManageOpen(false)} />
+        onUpdate={updateVersion} onDelete={(version) => setPendingDelete(version)} onSetDefault={setDefaultVersion}
+        onClose={() => setManageOpen(false)} />
 
       
     </div>

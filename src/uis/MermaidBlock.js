@@ -1,7 +1,17 @@
 import React, { useEffect, useRef, useState } from 'react';
-import mermaid from 'mermaid';
 
-mermaid.initialize({ startOnLoad: false, theme: 'dark' });
+// B-031: mermaid (~1 MB) fica num chunk próprio, baixado no primeiro diagrama.
+let mermaidPromise = null;
+export function loadMermaid() {
+  if (!mermaidPromise) {
+    mermaidPromise = import('mermaid').then((module) => {
+      const mermaid = module.default || module;
+      mermaid.initialize({ startOnLoad: false, theme: 'dark' });
+      return mermaid;
+    });
+  }
+  return mermaidPromise;
+}
 
 let mermaidIdCounter = 0;
 
@@ -10,18 +20,21 @@ export default function MermaidBlock({ source }) {
   const [error, setError] = useState(null);
 
   useEffect(() => {
-    if (!containerRef.current) return;
+    if (!containerRef.current) return undefined;
+    let cancelled = false;
     const id = `mermaid-${mermaidIdCounter++}`;
     setError(null);
-    try {
+    loadMermaid().then((mermaid) => {
+      if (cancelled) return;
       // mermaid@8: render(id, source) retorna o SVG como string
       const svg = mermaid.render(id, source);
       if (containerRef.current) {
         containerRef.current.innerHTML = svg;
       }
-    } catch (e) {
-      setError('Erro ao renderizar diagrama Mermaid.');
-    }
+    }).catch(() => {
+      if (!cancelled) setError('Erro ao renderizar diagrama Mermaid.');
+    });
+    return () => { cancelled = true; };
   }, [source]);
 
   if (error) {

@@ -1,7 +1,4 @@
-import React, { useState, useEffect } from 'react';
-import ReactMarkdown from 'react-markdown';
-import remarkGfm from 'remark-gfm';
-import MermaidBlock from './MermaidBlock';
+import React, { Suspense, lazy, useState, useEffect } from 'react';
 import { withStyles } from '@material-ui/core/styles';
 import Dialog from '@material-ui/core/Dialog';
 import MuiDialogTitle from '@material-ui/core/DialogTitle';
@@ -12,6 +9,9 @@ import Typography from '@material-ui/core/Typography';
 import Slide from '@material-ui/core/Slide';
 import MenuBookIcon from '@material-ui/icons/MenuBook';
 import IconTipButton from './IconTipButton';
+
+// B-031: Markdown e Mermaid só são baixados quando o painel abre.
+const GenjinDocsContent = lazy(() => import('./GenjinDocsContent'));
 
 const Transition = React.forwardRef(function Transition(props, ref) {
   return <Slide direction="down" ref={ref} {...props} />;
@@ -87,19 +87,9 @@ export default function GenjinDocsButton() {
           {content === null ? (
             <Typography variant="body2">Carregando...</Typography>
           ) : (
-            <ReactMarkdown
-              remarkPlugins={[remarkGfm]}
-              components={{
-                code({ node, inline, className, children, ...props }) {
-                  if (!inline && className === 'language-mermaid') {
-                    return <MermaidBlock source={String(children).replace(/\n$/, '')} />;
-                  }
-                  return <code className={className} {...props}>{children}</code>;
-                }
-              }}
-            >
-              {content}
-            </ReactMarkdown>
+            <Suspense fallback={<Typography variant="body2">Carregando...</Typography>}>
+              <GenjinDocsContent content={content} />
+            </Suspense>
           )}
         </DialogContent>
       </Dialog>

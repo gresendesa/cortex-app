@@ -2,7 +2,7 @@ import React, { Fragment } from 'react';
 import { Router, Route, Switch, Redirect } from 'react-router-dom';
 import history from './history';
 import ButtonAppBar from './components/NavBar';
-import { Container } from '@material-ui/core';
+import { Container, Typography } from '@material-ui/core';
 import Macro from './Macro';
 
 import Loader from './Loader';
@@ -21,12 +21,12 @@ import { versionClient } from './versionClient';
 import { DataContext } from './contexts/DataContext';
 import LinearProgress from '@material-ui/core/LinearProgress';
 
-import brace from 'brace';
 import AceEditor from 'react-ace';
 import MacroModHighlight from './acemode/MacroMod.js'
 
-import 'brace/theme/github';
+import 'ace-builds/src-noconflict/theme-github';
 import { plainMacroModel } from './mock/models';
+import { PROJECT_ROUTES, projectPath, wrongEditor } from './saveConflict';
 
 export default function Routes({ context }) {
 
@@ -60,11 +60,17 @@ export default function Routes({ context }) {
 									)
 								}} />
 
-								<Route path="/project/flat/:id" render={(props) => {
+								<Route path={PROJECT_ROUTES.genjin} render={(props) => (
+									// Genjin usa o editor flat.
+									<Redirect to={`/project/flat/${props.match.params.id}`} />
+								)} />
+
+								<Route path={PROJECT_ROUTES.flat} render={(props) => {
 									
 									//const macro = context.macros.some
 									const project = context.macros.find(m => m.id == props.match.params.id)
 									//document.title = `Rocket · ${project.macro.name}`
+									if (wrongEditor(project, false)) return <Redirect to={projectPath(project.macro, project.id)} />
 
 									return (
 
@@ -94,11 +100,12 @@ export default function Routes({ context }) {
 									)
 								}} />
 
-								<Route path="/project/:id" render={(props) => {
+								<Route exact path={PROJECT_ROUTES.ctrl} render={(props) => {
 
 									//const macro = context.macros.some
 									const project = context.macros.find(m => m.id == props.match.params.id)
 									//document.title = `Rocket · ${project.macro.name}`
+									if (wrongEditor(project, true)) return <Redirect to={projectPath(project.macro, project.id)} />
 
 									return (
 										(project) ? (
@@ -117,6 +124,7 @@ export default function Routes({ context }) {
 												addCollaborator={context.addCollaborator}
 												removeCollaborator={context.removeCollaborator}
 												getPublicTemplates={context.getPublicTemplates}
+												libraryRequest={context.libraryRequest}
 											 />
 											 :
 											 <Loader {...props} 
@@ -128,6 +136,12 @@ export default function Routes({ context }) {
 
 									}}
 								/>
+
+								<Route path="/project" render={() => (
+									<Typography variant="h6" data-testid="route-not-found" style={{ marginTop: '2rem', textAlign: 'center', color: '#888' }}>
+										Página não encontrada.
+									</Typography>
+								)} />
 
 								<Route exact path="/libs" render={(props) => {
 									document.title = `Rocket`

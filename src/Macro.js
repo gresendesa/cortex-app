@@ -19,6 +19,9 @@ import CodeIcon from '@material-ui/icons/Code';
 import BuildPanel from './uis/BuildPanel';
 import translateTriggerGroup from './uis/utils';
 import { editorThemer } from './uis/utils';
+import HistoryIcon from '@material-ui/icons/History';
+import CtrlVersions from './CtrlVersions';
+import { versionClient } from './versionClient';
 
 
 class Macro extends React.Component {
@@ -35,6 +38,7 @@ class Macro extends React.Component {
 		'buildName': null,
 		'build': '',
 		'isUserSuper': false,
+		'openVersions': false,
 	}
 
 	UNSAFE_componentWillMount(){
@@ -295,6 +299,12 @@ class Macro extends React.Component {
 		this.props.getActionCode({ id, name, project_id:this.state.project.id, task_name, section, success, error });
 	}
 
+	// B-027: versões ctrl são pontos de restauração do MCP; aqui só se navega.
+	versions = () => {
+		if (!this.versionApi) this.versionApi = versionClient(this.props.libraryRequest);
+		return this.versionApi;
+	}
+
 	render(){
 
 		var { open, toggleCreateDialog, togglePopUpAlert, toggleEditDialog, pushTask, hasTask, deleteTask, popUpAlert} = this.hookTask();
@@ -345,6 +355,11 @@ class Macro extends React.Component {
 						<IconButton aria-label="add task" disabled={this.state.deployLoading} onClick={() => {this.deployMacro({ launch:true })}}>
 							<Icon name='rocket' style={{color:'#357a38'}} size='small' />
 						</IconButton>
+						{this.props.libraryRequest && (
+							<IconButton aria-label="Versões" title="Versões" onClick={() => {this.setState({'openVersions': true})}}>
+								<HistoryIcon fontSize="small" />
+							</IconButton>
+						)}
 					</Grid>
 					
 
@@ -384,6 +399,11 @@ class Macro extends React.Component {
 				</Snackbar>
 
 				<BuildPanel open={this.state.openBuild} setOpen={this.setOpenBuild} code={this.state.build} projectName={this.state.buildName} editorMode={this.props.editorMode} theme={editorThemer().loadTheme('trigger')} />
+
+				{this.props.libraryRequest && (
+					<CtrlVersions open={this.state.openVersions} projectId={this.props.project.id} client={this.versions()}
+						onClose={() => {this.setState({'openVersions': false})}} theme={editorThemer().loadTheme('trigger')} />
+				)}
 
 				<MacroSettings openConfig={this.state.openConfig} settings={settings} hookTask={this.hookTask} devName={this.state.devName} project={this.state.project} addCollaborator={this.props.addCollaborator} removeCollaborator={this.props.removeCollaborator} updateCollaborators={this.updateCollaborators} />
 

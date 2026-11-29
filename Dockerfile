@@ -5,7 +5,9 @@
 # reach it. Dependencies are installed in their own layer, so a change in src/
 # does not reinstall node_modules.
 #
+# BuildKit is required (default in docker compose v2; DOCKER_BUILDKIT=1 for docker build).
 # Test the static server:  docker build --target test .
+# Lint the sources:        docker build --target lint .
 
 # 1. Build dependencies (cached while package.json/yarn.lock do not change)
 FROM node:20 AS deps
@@ -13,12 +15,25 @@ WORKDIR /app
 COPY package.json yarn.lock ./
 RUN yarn install --frozen-lockfile --network-timeout 600000
 
-# 2. React production bundle
+# 2. React production bundle. ESLint runs in its own stage (B-031): the
+#    production build does not lint again on every rebuild.
 FROM deps AS build
-ENV GENERATE_SOURCEMAP=false
+ENV GENERATE_SOURCEMAP=false \
+    DISABLE_ESLINT_PLUGIN=true
 COPY public ./public
 COPY src ./src
-RUN yarn run build
+# The webpack 5 and babel caches of react-scripts (node_modules/.cache) live in a
+# BuildKit cache mount, so a rebuild after a change in src/ only recompiles what
+# changed (B-031). The cache never reaches an image layer; deleting it (docker
+# builder prune) only makes the next build a cold one.
+RUN --mount=type=cache,id=cortex-app-build-cache,target=/app/node_modules/.cache \
+    yarn run build
+
+# 2b. Lint (not part of the default target): docker build --target lint .
+#     Fails on ESLint errors, like the build plugin used to; warnings are reported.
+FROM deps AS lint
+COPY src ./src
+RUN npx eslint --ext .js,.jsx src
 
 # 3. Locked runtime dependencies of server.js
 FROM node:20-alpine AS runtime-deps
