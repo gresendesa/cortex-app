@@ -169,11 +169,14 @@ class Server {
 
 	}
 
-	createMacro({ macro, success, error }) {
+	createMacro({ macro, genjin=null, success, error }) {
 
 		const conn = this.getConnection();
 
-		conn.post('/project/create', { macro }).then(r => {
+		const body = { macro };
+		if (genjin !== null) body.genjin = genjin;
+
+		conn.post('/project/create', body).then(r => {
 			success(r.data)
 		}).catch(function(e) {
 			error(e.response);
@@ -209,21 +212,23 @@ class Server {
 
 	}
 
-	updateMacro({ id, macro, genjin=null, launch, success, error }) {
+	// B-028: every save carries the revision the editor loaded. The second
+	// argument of `error` is { status, data } so callers can detect 409/428.
+	updateMacro({ id, macro, genjin=null, launch, expectedRevision=null, overwriteRevision=null, success, error }) {
 
 		const conn = this.getConnection();
 
 		const body = { launch, macro };
 		if (genjin !== null) body.genjin = genjin;
+		if (expectedRevision) body.expected_revision = expectedRevision;
+		if (overwriteRevision) body.overwrite_revision = overwriteRevision;
 
 		conn.put(`/project/save/${id}`, body).then(r => {
 			success(r.data)
 		}).catch(function(e) {
-			try {
-				error(e.response.data.detail);
-			} catch {
-				error(e.message);
-			}
+			const response = e.response ? { status: e.response.status, data: e.response.data || {} } : null;
+			const detail = response && response.data && response.data.detail ? response.data.detail : e.message;
+			error(detail, response);
 		})
 	}
 

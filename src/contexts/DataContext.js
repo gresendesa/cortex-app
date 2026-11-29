@@ -1,5 +1,7 @@
 import React, { createContext, Component } from 'react';
 import Server from '../server';
+import SaveConflictDialog from '../uis/SaveConflictDialog';
+import { applySavedProject, copyName, isRevisionConflict, projectPath } from '../saveConflict';
 
 export const DataContext = createContext();
 
@@ -13,7 +15,9 @@ class DataContextProvider extends Component {
 		'isUserSuper': false,
 		'totalRecords': 0,
 		'pagination': { page: 1, page_size: 10, total: 0, total_pages: 1, has_previous: false, has_next: false },
-		'searchQuery': ''
+		'searchQuery': '',
+		'saveConflict': null,
+		'saveConflictBusy': false
 	}
 
 	version = {
@@ -134,36 +138,96 @@ class DataContextProvider extends Component {
 		}
 	}
 
-	saveMacro = ({ id, macro, genjin=null, launch=false, success=()=>{}, error=()=>{} }) => {
-		if(this.state.token!==null){
-			const server = new Server({ token: this.state.token });
-			const onOk = (response) => {
-				//this.fetchMacros({});
-				const sucss = (res) => {
-					
-				}
-				const err = () => {
-					
-				}	
-				this.getMacro({ id, sucss, err })
-				success(response);
-			}
+	serverFactory = (token) => new Server({ token })
 
-			var current_proj = null
-			var macros = this.state.macros.filter(m => {
-				if(String(m.id) !== String(id)){
-					return true
-				}
-				current_proj = m
-			})
-			current_proj.macro = macro
-			macros.unshift(current_proj)
-			this.setState({'macros': macros})
+	navigateTo = (url) => { window.location.assign(url); }
 
-			server.updateMacro({ id, macro, genjin, launch, success:onOk, error })
-		} else {
+	reloadPage = () => { window.location.reload(); }
+
+	findCachedProject = (id) => this.state.macros.find(m => String(m.id) === String(id)) || null
+
+	// B-028: every save sends the revision the editor loaded. The cached entry
+	// only changes after the server confirms the save, and its revision comes
+	// from the save response, never from a later refetch.
+	saveMacro = ({ id, macro, genjin=null, launch=false, success=()=>{}, error=()=>{}, overwriteRevision=null }) => {
+		if(this.state.token===null){
 			error("sem token");
+			return;
 		}
+		const server = this.serverFactory(this.state.token);
+		const cached = this.findCachedProject(id);
+		const expectedRevision = cached && cached.revision ? cached.revision : null;
+
+		const markSaved = (revision) => {
+			this.setState(state => ({
+				'macros': applySavedProject(state.macros, id, { macro, genjin, revision })
+			}));
+		}
+
+		const onOk = (response) => {
+			markSaved(response && response.revision);
+			this.setState({'saveConflict': null, 'saveConflictBusy': false});
+			success(response);
+		}
+
+		const onIssue = (detail, response) => {
+			if (isRevisionConflict(response)) {
+				this.setState({
+					'saveConflictBusy': false,
+					'saveConflict': { id, macro, genjin, launch, success, error, status: response.status, data: response.data }
+				});
+				error(response.status === 409 ? 'Not saved: this project changed' : 'Not saved: reload required');
+				return;
+			}
+			// Saved but not launched (CloudScript error): the save did happen.
+			if (response && response.data && response.data.revision) {
+				markSaved(response.data.revision);
+			}
+			this.setState({'saveConflictBusy': false});
+			error(detail);
+		}
+
+		server.updateMacro({ id, macro, genjin, launch, expectedRevision, overwriteRevision, success:onOk, error:onIssue });
+	}
+
+	overwriteAfterConflict = () => {
+		const conflict = this.state.saveConflict;
+		if (!conflict || !conflict.data || !conflict.data.current_revision) return;
+		this.setState({'saveConflictBusy': true});
+		const { id, macro, genjin, launch, success, error } = conflict;
+		this.saveMacro({ id, macro, genjin, launch, success, error, overwriteRevision: conflict.data.current_revision });
+	}
+
+	saveAsNewAfterConflict = () => {
+		const conflict = this.state.saveConflict;
+		if (!conflict || this.state.token===null) return;
+		const cached = this.findCachedProject(conflict.id);
+		const genjin = conflict.genjin !== null && conflict.genjin !== undefined
+			? conflict.genjin
+			: (cached ? cached.genjin === true : false);
+		const macro = { ...conflict.macro, name: copyName(conflict.macro.name) };
+		this.setState({'saveConflictBusy': true});
+		const server = this.serverFactory(this.state.token);
+		server.createMacro({
+			macro,
+			genjin,
+			success: (response) => {
+				this.setState({'saveConflict': null, 'saveConflictBusy': false});
+				this.navigateTo(projectPath(macro, response.pk));
+			},
+			error: (response) => {
+				this.setState({'saveConflictBusy': false});
+				conflict.error((response && response.data && response.data.detail) || 'Could not create the copy');
+			}
+		});
+	}
+
+	reloadAfterConflict = () => {
+		this.setState({'saveConflict': null}, this.reloadPage);
+	}
+
+	closeSaveConflict = () => {
+		this.setState({'saveConflict': null, 'saveConflictBusy': false});
 	}
 
 	saveLocalMacro = ({ id, macro, launch=false, success=()=>{}, error=()=>{} }) => {
@@ -413,6 +477,14 @@ class DataContextProvider extends Component {
 
 										}}>
 				{this.props.children}
+				<SaveConflictDialog
+					conflict={this.state.saveConflict}
+					busy={this.state.saveConflictBusy}
+					onOverwrite={this.overwriteAfterConflict}
+					onSaveAsNew={this.saveAsNewAfterConflict}
+					onReload={this.reloadAfterConflict}
+					onClose={this.closeSaveConflict}
+				/>
 			</DataContext.Provider>
 		);
 	}

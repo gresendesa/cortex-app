@@ -1,0 +1,9 @@
+{
+  "name": "cortex-app-runtime",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Runtime dependencies of the production image: serves build/ only.",
+  "dependencies": {
+    "express": "4.21.2"
+  }
+}

@@ -1,2 +1,15 @@
 node_modules/
+runtime/node_modules/
 build/
+.git/
+.gitignore
+.env
+.env.*
+docs/
+Dockerfile
+Dockerfile.*
+docker-compose*.yml
+build.bat
+Procfile
+README.md
+coverage/
