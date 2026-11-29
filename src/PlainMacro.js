@@ -103,6 +103,9 @@ import Drawer from '@material-ui/core/Drawer';
 
 import EditIcon from '@material-ui/icons/Edit';
 
+import { ConfirmDialog, ManageVersionsDrawer, RegisterVersionDialog, VersionSelector } from './uis/VersionSelector';
+import { editorFields, isDraftDirty, launchPlan, suggestedVersionName, versionErrorMessage, versionPath } from './versionClient';
+
 const useStyles = makeStyles((theme) => ({
   appBar: {
     position: 'relative',
@@ -152,7 +155,7 @@ const Transition = React.forwardRef(function Transition(props, ref) {
   return <Slide direction="up" ref={ref} {...props} />;
 });
 
-export function Editor({ project, saveMacro, getBuild, getTemplateInfo, getPublicTemplates, getDoc, alert, editorMode, addCollaborator, removeCollaborator, updateCollaborators }) {
+export function Editor({ project, saveMacro, getBuild, getTemplateInfo, getPublicTemplates, getDoc, alert, editorMode, addCollaborator, removeCollaborator, updateCollaborators, versions = null, getRevision = () => null }) {
   const classes = useStyles();
   
   const [backline, setBackline] = useState(null);//Para o botão de voltar
@@ -171,6 +174,25 @@ export function Editor({ project, saveMacro, getBuild, getTemplateInfo, getPubli
   const [isPublic, setIsPublic] = useState(project.macro.public ? true : false);
   const [type, setType] = useState(project.macro.type)
   const [genjin, setGenjin] = useState(project.genjin === true);
+
+  // B-026: versões nomeadas (flat/Genjin).
+  const [versionsData, setVersionsData] = useState(null);
+  const [savedFields, setSavedFields] = useState(editorFields(project.macro, project.genjin === true));
+  const [registerOpen, setRegisterOpen] = useState(false);
+  const [manageOpen, setManageOpen] = useState(false);
+  const [launchDialog, setLaunchDialog] = useState(null); // 'register' | 'launch-default-warning'
+  const [pendingOpen, setPendingOpen] = useState(undefined); // versão a abrir com alterações não salvas
+  const [pendingDelete, setPendingDelete] = useState(null);
+  const refreshVersions = () => {
+    if (!versions) return Promise.resolve(null);
+    return versions.list(project.id).then(data => { setVersionsData(data); return data; });
+  };
+  useEffect(() => {
+    refreshVersions().catch(() => {});
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [project.id]);
+  const currentFields = () => editorFields({ name, code, csid, description, type, public: isPublic }, genjin);
+  const dirty = isDraftDirty(savedFields, currentFields());
 
   useEffect(() => {
     if(!project) return;
@@ -327,7 +349,8 @@ export function Editor({ project, saveMacro, getBuild, getTemplateInfo, getPubli
     //console.log("opa")
   }
 
-  const handleSave = (launch=false) => {
+  // Salva o rascunho; resolve com a resposta do servidor (B-028: com a nova revisão).
+  const saveDraft = () => new Promise((resolve, reject) => {
     const copyMacro = Object.assign({}, project.macro);
     copyMacro.name = name;
     copyMacro.code = code;
@@ -340,38 +363,120 @@ export function Editor({ project, saveMacro, getBuild, getTemplateInfo, getPubli
     if(copyMacro.name.match(/[^a-zA-Z0-9À-ÿ·•\_-]|^$/)){
 
       alert().show({message: "Project name should contain just [^a-zA-Z0-9À-ÿ·•\_-] chars", severity: "error"});
+      reject(null);
 
     } else if (copyMacro.csid.match(/[^a-zA-Z0-9\_.-]|^$/)) {
 
       alert().show({message: "CloudScript id should contain just [^a-zA-Z0-9\_.-] chars", severity: "error"});
+      reject(null);
 
     } else {
 
       setProcessing(true);
 
       const success = (messg) => {
-        if(launch){
-          if(type !== 'Main'){
-            alert().show({message: "Launched as "+csid+" ("+type+") ("+messg.project_bytes+ " bytes)", severity: "success"});
-          } else {
-            alert().show({message: "Launched as "+csid + " ("+messg.project_bytes+ " bytes)", severity: "success"});
-          }
-        } else {
-          alert().show({message: "Saved", severity: "success"});
-        } 
+        setSavedFields(editorFields(copyMacro, genjin));
         setProcessing(false);
+        resolve(messg);
       }
 
       const error = (message) => {
         alert().show({message, severity: "error"});
         setProcessing(false);
+        reject(message);
       }
 
-      saveMacro({ id: project.id, macro: copyMacro, genjin, launch:launch, success, error });
+      saveMacro({ id: project.id, macro: copyMacro, genjin, launch: false, success, error });
 
     }
 
+  });
+
+  const handleSave = () => {
+    saveDraft().then(() => {
+      alert().show({message: "Saved", severity: "success"});
+      refreshVersions().catch(() => {});
+    }).catch(() => {});
   }
+
+  const versionFailure = (e) => { setProcessing(false); if (e) alert().show({message: versionErrorMessage(e), severity: "error"}); };
+
+  const launchedMessage = (result) => {
+    const target = type !== 'Main' ? `${csid} (${type})` : csid;
+    const launched = result.version ? result.version.name : (versionsData && (versionsData.versions || []).find(v => v.is_default) || {}).name;
+    return `Launched as ${target} (${result.project_bytes} bytes)${launched ? ` · versão ${launched}` : ''}`;
+  };
+
+  const launchDefault = () => {
+    setProcessing(true);
+    versions.launchDefault(project.id).then(result => {
+      setProcessing(false);
+      alert().show({message: launchedMessage(result), severity: "success"});
+      refreshVersions().catch(() => {});
+    }).catch(versionFailure);
+  };
+
+  // B-026 (decisão 8): o Launch publica a versão padrão. Save+Launch salva o
+  // rascunho e então segue o fluxo: owner com rascunho diferente registra,
+  // define como padrão e lança; collaborator lança a padrão atual com aviso.
+  const handleLaunch = () => {
+    if (!versions) return;
+    const next = dirty ? saveDraft() : Promise.resolve(null);
+    next.then(() => refreshVersions()).then(data => {
+      const plan = launchPlan({ canManage: !!(data && data.can_manage), differsFromDefault: !!(data && data.draft.differs_from_default) });
+      if (plan === 'launch') launchDefault();
+      else setLaunchDialog(plan);
+    }).catch(versionFailure);
+  };
+
+  const registerAndLaunch = ({ name: versionName, description: versionDescription }) => {
+    setProcessing(true);
+    versions.registerAndLaunch(project.id, { name: versionName, description: versionDescription, expectedRevision: getRevision() })
+      .then(result => {
+        setProcessing(false);
+        setLaunchDialog(null);
+        alert().show({message: launchedMessage(result), severity: "success"});
+        refreshVersions().catch(() => {});
+      }).catch(e => { versionFailure(e); refreshVersions().catch(() => {}); });
+  };
+
+  const registerVersion = ({ name: versionName, description: versionDescription }) => {
+    const next = dirty ? saveDraft() : Promise.resolve(null);
+    next.then(() => {
+      setProcessing(true);
+      return versions.create(project.id, { name: versionName, description: versionDescription, expectedRevision: getRevision() });
+    }).then(() => {
+      setProcessing(false);
+      setRegisterOpen(false);
+      alert().show({message: `Versão "${versionName}" registrada`, severity: "success"});
+      refreshVersions().catch(() => {});
+    }).catch(versionFailure);
+  };
+
+  const openVersion = (versionId) => {
+    if (versionId === null) return;
+    if (dirty) { setPendingOpen(versionId); return; }
+    history.push(versionPath(project.id, versionId));
+  };
+
+  const updateVersion = (version, changes) => {
+    setProcessing(true);
+    versions.update(project.id, version.id, changes).then(() => {
+      setProcessing(false);
+      refreshVersions().catch(() => {});
+    }).catch(versionFailure);
+  };
+
+  const deleteVersion = () => {
+    const version = pendingDelete;
+    setProcessing(true);
+    versions.remove(project.id, version.id).then(() => {
+      setProcessing(false);
+      setPendingDelete(null);
+      alert().show({message: `Versão "${version.name}" excluída`, severity: "success"});
+      refreshVersions().catch(() => {});
+    }).catch(e => { setPendingDelete(null); versionFailure(e); });
+  };
 
   var CortexCompleter = {
       getCompletions: function(editor, session, pos, prefix, callback) {
@@ -421,12 +526,17 @@ export function Editor({ project, saveMacro, getBuild, getTemplateInfo, getPubli
               {name}
             </Typography>
 
+            {versions && (
+              <VersionSelector data={versionsData} openVersionId={null} onOpen={openVersion}
+                onRegister={() => setRegisterOpen(true)} onManage={() => setManageOpen(true)} />
+            )}
+
             <Box className={classes.breadCrumb}>
               {csid}
             </Box>
 
             <ButtonGroup color="primary" aria-label="outlined primary button group">
-              <IconTipButton edge="end" tip="Save CTRL+S" disabled={processing} color="inherit" reference={saveButtonRef} onClick={() => handleSave(false)}>
+              <IconTipButton edge="end" tip="Save CTRL+S" disabled={processing} color="inherit" reference={saveButtonRef} onClick={handleSave}>
                 <SaveIcon />
               </IconTipButton>
               <IconTipButton edge="end" tip="See Kode CTRL+K" disabled={processing} color="inherit" reference={kodeButtonRef} onClick={() => {handleBuild()}}>
@@ -437,7 +547,9 @@ export function Editor({ project, saveMacro, getBuild, getTemplateInfo, getPubli
                   <AccountTreeIcon />
                 </IconTipButton>
               )}
-              <IconTipButton edge="end" tip="Launch CTRL+L" disabled={processing} color="inherit" reference={launchButtonRef}  onClick={() => handleSave(true)}>
+              <IconTipButton edge="end" tip={versionsData && versionsData.draft.differs_from_default
+                  ? (versionsData.can_manage ? "Launch CTRL+L: registra o rascunho como versão padrão e lança" : "Launch CTRL+L: lança a versão padrão (o rascunho não vai)")
+                  : "Launch CTRL+L (versão padrão)"} disabled={processing || !versions} color="inherit" reference={launchButtonRef} onClick={handleLaunch}>
                 <Icon name='rocket' size='small' />
               </IconTipButton>
             </ButtonGroup>
@@ -655,6 +767,25 @@ export function Editor({ project, saveMacro, getBuild, getTemplateInfo, getPubli
 
       <BuildPanel editorMode={editorMode} open={build.open} setOpen={setBuildOpen} code={build.code} projectName={name} theme={theme} />
 
+      <RegisterVersionDialog open={registerOpen} dirty={dirty} busy={processing} defaultName={suggestedVersionName()}
+        onConfirm={registerVersion} onClose={() => setRegisterOpen(false)} />
+      <RegisterVersionDialog open={launchDialog === 'register'} busy={processing} defaultName={suggestedVersionName()}
+        title="Registrar versão, definir como padrão e lançar"
+        explanation="O rascunho difere da versão padrão. Ele vira uma versão nova, passa a ser a padrão (imports, públicos e Launch) e é lançado."
+        confirmLabel="Registrar e lançar" onConfirm={registerAndLaunch} onClose={() => setLaunchDialog(null)} />
+      <ConfirmDialog open={launchDialog === 'launch-default-warning'} busy={processing} title="Lançar a versão padrão?"
+        text="O rascunho difere da versão padrão e não vai no Launch. Só o dono do projeto pode registrar o rascunho como nova padrão."
+        confirmLabel="Lançar a padrão" onConfirm={() => { setLaunchDialog(null); launchDefault(); }} onClose={() => setLaunchDialog(null)} />
+      <ConfirmDialog open={pendingOpen !== undefined} title="Alterações não salvas"
+        text="Abrir a versão descarta as alterações não salvas do rascunho."
+        confirmLabel="Descartar e abrir" onConfirm={() => { const target = pendingOpen; setPendingOpen(undefined); history.push(versionPath(project.id, target)); }}
+        onClose={() => setPendingOpen(undefined)} />
+      <ConfirmDialog open={!!pendingDelete} busy={processing} title={pendingDelete ? `Excluir a versão "${pendingDelete.name}"?` : ''}
+        text="A versão some da lista; o nome fica livre para outra versão." confirmLabel="Excluir"
+        onConfirm={deleteVersion} onClose={() => setPendingDelete(null)} />
+      <ManageVersionsDrawer open={manageOpen} data={versionsData} busy={processing}
+        onUpdate={updateVersion} onDelete={(version) => setPendingDelete(version)} onClose={() => setManageOpen(false)} />
+
       
     </div>
   );
@@ -715,6 +846,8 @@ class PlainMacro extends React.Component {
           removeCollaborator={this.props.removeCollaborator}
           getCollaborators={this.props.getCollaborators}
           updateCollaborators={updateCollaborators}
+          versions={this.props.versions}
+          getRevision={this.props.getRevision}
 				/>
 				<Snackbar open={this.state.alert.popUp} autoHideDuration={4000} onClose={alertHook().close} >
 					<MuiAlert elevation={6} variant="filled" severity={this.state.alert.severity}>

@@ -190,6 +190,14 @@ class DataContextProvider extends Component {
 		server.updateMacro({ id, macro, genjin, launch, expectedRevision, overwriteRevision, success:onOk, error:onIssue });
 	}
 
+	// B-026: a version restore or a one-step Launch that saved the draft returns the new revision.
+	markRevision = (id, revision) => {
+		if (!revision) return;
+		this.setState(state => ({
+			'macros': state.macros.map(m => (String(m.id) === String(id) ? { ...m, revision } : m))
+		}));
+	}
+
 	overwriteAfterConflict = () => {
 		const conflict = this.state.saveConflict;
 		if (!conflict || !conflict.data || !conflict.data.current_revision) return;
@@ -288,10 +296,10 @@ class DataContextProvider extends Component {
 		}
 	}
 
-	getBuild = ({ id, stage=null, success=()=>{}, error=()=>{} }) => {
+	getBuild = ({ id, stage=null, version=null, success=()=>{}, error=()=>{} }) => {
 		if(this.state.token!==null){
 			const server = new Server({ token: this.state.token });
-			server.getBuild({ id, stage, success, error })
+			server.getBuild({ id, stage, version, success, error })
 		} else {
 			error("sem token");
 		}
@@ -473,7 +481,10 @@ class DataContextProvider extends Component {
 											addCollaborator: this.addCollaborator,
 											removeCollaborator: this.removeCollaborator,
 											getCollaborators: this.getCollaborators,
-											duplicateMacro: this.duplicateMacro
+											duplicateMacro: this.duplicateMacro,
+											// B-026: draft revision the editor is looking at.
+											getRevision: (id) => { const cached = this.findCachedProject(id); return cached ? cached.revision : null; },
+											markRevision: this.markRevision
 
 										}}>
 				{this.props.children}

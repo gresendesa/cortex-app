@@ -16,6 +16,8 @@ import Footer from './uis/Footer';
 import CSKeyGenerator from './uis/CSKeyGenerator';
 import TemplateForm from './uis/TemplateForm';
 import AgentKeys from './AgentKeys';
+import VersionView from './VersionView';
+import { versionClient } from './versionClient';
 import { DataContext } from './contexts/DataContext';
 import LinearProgress from '@material-ui/core/LinearProgress';
 
@@ -44,6 +46,20 @@ export default function Routes({ context }) {
 							context.token !== null ?
 							<Switch>
 
+								<Route path="/project/flat/:id/v/:vid" render={(props) => {
+									// B-026: versão somente leitura. O rascunho é recarregado depois de uma restauração.
+									const id = props.match.params.id;
+									return (
+										<VersionView key={`${id}:${props.match.params.vid}`}
+											projectId={id} versionId={props.match.params.vid}
+											client={versionClient(context.libraryRequest)}
+											getBuild={context.getBuild}
+											getRevision={() => context.getRevision(id)}
+											reloadDraft={(done) => context.getMacro({ id, success: done, error: done })}
+											navigate={(path) => props.history.push(path)} />
+									)
+								}} />
+
 								<Route path="/project/flat/:id" render={(props) => {
 									
 									//const macro = context.macros.some
@@ -65,6 +81,8 @@ export default function Routes({ context }) {
 												getDoc={context.getDoc}
 												addCollaborator={context.addCollaborator}
 												removeCollaborator={context.removeCollaborator}
+												versions={versionClient(context.libraryRequest)}
+												getRevision={() => context.getRevision(project.id)}
 											/>
 											 :
 											 <Loader {...props} 

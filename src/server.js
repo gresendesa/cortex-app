@@ -264,11 +264,13 @@ class Server {
 		})
 	}
 
-	getBuild({ id, stage=null, success, error }) {
+	getBuild({ id, stage=null, version=null, success, error }) {
 
 		const conn = this.getConnection();
 
-		const url = stage ? `/project/build/get/${id}?stage=${stage}` : `/project/build/get/${id}`;
+		// B-026: `version` compiles a read-only version instead of the draft.
+		const params = [stage ? `stage=${stage}` : null, version ? `version=${version}` : null].filter(Boolean);
+		const url = `/project/build/get/${id}${params.length ? `?${params.join('&')}` : ''}`;
 		conn.get(url).then(r => {
 			success(r.data)
 		}).catch(function(e) {
