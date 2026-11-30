@@ -159,11 +159,15 @@ const Transition = React.forwardRef(function Transition(props, ref) {
   return <Slide direction="up" ref={ref} {...props} />;
 });
 
+export function templateDirty(loaded, current) {
+  return ['name', 'code', 'description'].some((field) => (loaded[field] || '') !== (current[field] || ''));
+}
+
 // B-038: `embedded` puts the editor in its parent box; then the close button
 // calls `onClose`. `active` is accepted for symmetry (this editor never sets
 // document.title).
 export default function TemplateEditor({ open, setOpen, template, namespace, saveTemplate, getTemplateInfo, getDoc, showAlert, editorMode, getPublicTemplates,
-  embedded = false, active = true, onClose = null }) {
+  embedded = false, active = true, onClose = null, onDirtyChange = null }) {
   
   //document.title = `Rocket · Template ${template.name}`
   
@@ -176,6 +180,15 @@ export default function TemplateEditor({ open, setOpen, template, namespace, sav
   const [name, setName] = useState(template.name);
   const [code, setCode] = useState(template.code);
   const [description, setDescription] = useState(template.description); 
+
+  // B-039 (decision 10): pending while name, code or description differ from
+  // the template as loaded (the host replaces `template` after each save).
+  const dirty = templateDirty(template, { name, code, description });
+  const dirtyRef = useRef(onDirtyChange);
+  dirtyRef.current = onDirtyChange;
+  useEffect(() => {
+    if (dirtyRef.current) dirtyRef.current(dirty);
+  }, [dirty]);
   const [processing, setProcessing] = useState(false);
   const [indentSwitch, setIndentSwitch] = useState(false);
 
@@ -305,7 +318,8 @@ export default function TemplateEditor({ open, setOpen, template, namespace, sav
   }
 
   return (
-    <div>
+    // B-039: embedded, every box down to EditorFrame needs a height, or Ace measures 0.
+    <div style={embedded ? { height: '100%' } : undefined}>
       <EditorFrame embedded={embedded} dialogProps={{ open, onClose: handleClose, TransitionComponent: Transition }}>
         <AppBar className={classes.appBar} color="primary">
           <Toolbar className={classes.toolBar}>

@@ -17,7 +17,7 @@ function isTemplateConflict(error) {
 // template with its revision, saves only that template and resolves its own
 // save conflict (overwrite or reload this editor), like the Libraries page.
 export default function EmbeddedTemplate({
-	libraryId, libraryName = '', templateId, active = true, onClose,
+	libraryId, libraryName = '', templateId, active = true, onClose, onDirtyChange,
 	libraryRequest, getTemplateInfo, getDoc, getPublicTemplates, editorMode,
 }) {
 	const client = useMemo(() => libraryClient(libraryRequest), [libraryRequest]);
@@ -72,7 +72,7 @@ export default function EmbeddedTemplate({
 
 	return (
 		<div style={{ height: '100%' }}>
-			<TemplateEditor key={mount} embedded active={active} onClose={onClose}
+			<TemplateEditor key={mount} embedded active={active} onClose={onClose} onDirtyChange={onDirtyChange}
 				open setOpen={() => {}}
 				template={loaded} namespace={{ id: libraryId, name: libraryName }}
 				saveTemplate={saveTemplate} showAlert={showAlert}

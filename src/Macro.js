@@ -47,6 +47,25 @@ class Macro extends React.Component {
 
 	UNSAFE_componentWillMount(){
 		this.setState({ 'project': this.props.project, ...this.props.project.macro });
+		this.savedModel = null;
+		this.reportedDirty = false;
+	}
+
+	// B-039 (decision 10): pending while macroModel(state) differs from the last
+	// saved model. The first model built from the loaded project is the baseline.
+	modelKey = (state = this.state) => JSON.stringify(macroModel(state))
+
+	componentDidMount(){
+		this.savedModel = this.modelKey();
+	}
+
+	componentDidUpdate(){
+		if (!this.props.onDirtyChange || this.savedModel === null) return;
+		const dirty = this.modelKey() !== this.savedModel;
+		if (dirty !== this.reportedDirty) {
+			this.reportedDirty = dirty;
+			this.props.onDirtyChange(dirty);
+		}
 	}
 
 	constructor(){
@@ -224,7 +243,9 @@ class Macro extends React.Component {
 		this.setState({'deployLoading': true});
 
 		const macro = macroModel(this.state);
+		const saved = JSON.stringify(macro);
 		const success = (response) => {
+			this.savedModel = saved;
 			this.setState({'deployLoading': false}, () => {
 				if (launch){
 					this.showAlert(`Launched as ${macro.csid} (${response.project_bytes} bytes)`, "success");

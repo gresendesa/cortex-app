@@ -38,18 +38,6 @@ export function isStaleConflict(error) {
 	return error.data.code === REVISION_CONFLICT_CODE || error.data.code === ORDER_CONFLICT_CODE;
 }
 
-// Decision 6: what opening an element does.
-//   { type: 'route', path }  editable project (its current editor) or own template (/libs)
-//   { type: 'read', importPath }  public project or template of someone else, read only
-//   { type: 'none' }  unavailable: only "remove from collection"
-export function openAction(item) {
-	if (!item || item.status !== 'available') return { type: 'none' };
-	if (item.read_only) return { type: 'read', importPath: item.import_path };
-	if (item.kind === 'template') return { type: 'route', path: '/libs' };
-	const path = item.project_kind === 'structured' ? `/project/${item.project_id}` : `/project/flat/${item.project_id}`;
-	return { type: 'route', path };
-}
-
 // Splits an import path the way InfoButton does for getTemplateInfo:
 // 'dev.@.project' -> { library: 'dev.@', name: 'project' }; 'dev.lib.tpl' -> { library: 'dev.lib', name: 'tpl' }.
 export function templateInfoArgs(importPath) {

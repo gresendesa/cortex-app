@@ -17,7 +17,7 @@ import CSKeyGenerator from './uis/CSKeyGenerator';
 import TemplateForm from './uis/TemplateForm';
 import AgentKeys from './AgentKeys';
 import Collections from './Collections';
-import CollectionView from './CollectionView';
+import CollectionWorkspace from './CollectionWorkspace';
 import VersionView from './VersionView';
 import { versionClient } from './versionClient';
 import { DataContext } from './contexts/DataContext';
@@ -41,6 +41,24 @@ export default function Routes({ context }) {
 			return(
 				<Router history={history}>
 					<ButtonAppBar logged={context.token !== null} setToken={context.setToken} username={context.username} version={context.version} />
+					<Switch>
+					{/* B-039 (decision 5): the collection workspace takes the full width below the menu. */}
+					{context.token !== null && (
+						<Route exact path={'/collections/:id(\\d+)'} render={(props) => (
+							<Fragment>
+								{context.processing && <LinearProgress color="secondary" />}
+								<CollectionWorkspace key={props.match.params.id} collectionId={props.match.params.id}
+									libraryRequest={context.libraryRequest}
+									getPublicTemplates={context.getPublicTemplates}
+									getTemplateInfo={context.getTemplateInfo}
+									getDoc={context.getDoc}
+									editorMode={editorMode}
+									navigate={(path) => props.history.push(path)} />
+							</Fragment>
+						)} />
+					)}
+					<Route render={() => (
+					<Fragment>
 					<Container maxWidth="sm">
 
 						{context.processing && <LinearProgress color="secondary" />}
@@ -165,15 +183,6 @@ export default function Routes({ context }) {
 										navigate={(path) => props.history.push(path)} />)
 								}} />
 
-								<Route exact path={'/collections/:id(\\d+)'} render={(props) => (
-									<CollectionView key={props.match.params.id} collectionId={props.match.params.id}
-										libraryRequest={context.libraryRequest}
-										getPublicTemplates={context.getPublicTemplates}
-										getTemplateInfo={context.getTemplateInfo}
-										editorMode={editorMode}
-										navigate={(path) => props.history.push(path)} />
-								)} />
-
 								<Route exact path="/mcp-keys" render={(props) => {
 									document.title = `Rocket · MCP access`
 									return (<AgentKeys {...props} token={context.token} />)
@@ -253,6 +262,9 @@ export default function Routes({ context }) {
 						
 					</Container>
 					<Footer version={context.version} />
+					</Fragment>
+					)} />
+					</Switch>
 				</Router>
 			)
 		}}

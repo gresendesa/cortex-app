@@ -166,7 +166,7 @@ const Transition = React.forwardRef(function Transition(props, ref) {
 // Dialog; `active` says whether it owns document.title; `onClose` is the back
 // arrow when embedded; `conflictOwner` scopes its save conflict to this editor.
 export function Editor({ project, saveMacro, getBuild, getTemplateInfo, getPublicTemplates, getDoc, alert, editorMode, addCollaborator, removeCollaborator, updateCollaborators, versions = null, getRevision = () => null,
-  embedded = false, active = true, onClose = null, conflictOwner = null }) {
+  embedded = false, active = true, onClose = null, conflictOwner = null, onDirtyChange = null }) {
   const classes = useStyles();
   
   const [backline, setBackline] = useState(null);//Para o botão de voltar
@@ -204,6 +204,13 @@ export function Editor({ project, saveMacro, getBuild, getTemplateInfo, getPubli
   }, [project.id]);
   const currentFields = () => editorFields({ name, code, csid, description, type, public: isPublic }, genjin);
   const dirty = isDraftDirty(savedFields, currentFields());
+
+  // B-039 (decision 10): the workspace tab shows ● while the draft is not saved.
+  const dirtyRef = useRef(onDirtyChange);
+  dirtyRef.current = onDirtyChange;
+  useEffect(() => {
+    if (dirtyRef.current) dirtyRef.current(dirty);
+  }, [dirty]);
 
   useEffect(() => {
     if(!active) return;
@@ -539,7 +546,8 @@ export function Editor({ project, saveMacro, getBuild, getTemplateInfo, getPubli
   const editButtonRef = useRef(null);
 
   return (
-    <div>
+    // B-039: embedded, every box down to EditorFrame needs a height, or Ace measures 0.
+    <div style={embedded ? { height: '100%' } : undefined}>
       <EditorFrame embedded={embedded} dialogProps={{ open, TransitionComponent: Transition, onClose: (_, reason) => { if (reason === 'backdropClick') return; } }}>
         <AppBar className={genjin ? classes.appBarGenjin : classes.appBar}>
           <Toolbar>
@@ -857,7 +865,7 @@ class PlainMacro extends React.Component {
 		}
 
 		return (
-			<div>
+			<div style={this.props.embedded ? { height: '100%' } : undefined}>
 				<Editor 
 					project={this.state.project} 
 					saveMacro={this.props.saveMacro} 
@@ -877,6 +885,7 @@ class PlainMacro extends React.Component {
           active={this.props.active}
           onClose={this.props.onClose}
           conflictOwner={this.props.conflictOwner}
+          onDirtyChange={this.props.onDirtyChange}
 				/>
 				<Snackbar open={this.state.alert.popUp} autoHideDuration={4000} onClose={alertHook().close} >
 					<MuiAlert elevation={6} variant="filled" severity={this.state.alert.severity}>

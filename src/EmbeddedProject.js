@@ -14,7 +14,7 @@ import { projectPath } from './saveConflict';
 // - has its own MemoryRouter, so "open version" and back stay in the box;
 // - its save conflict is scoped to it: "Reload" remounts only this editor and
 //   "Save as new" hands the copy to `onOpenProject({ id, path })`.
-export default function EmbeddedProject({ projectId, active = true, onClose, onOpenProject, editorMode }) {
+export default function EmbeddedProject({ projectId, active = true, onClose, onOpenProject, onDirtyChange, editorMode }) {
 	const context = useContext(DataContext);
 	const [mount, setMount] = useState(0);
 	const [failed, setFailed] = useState(null);
@@ -57,7 +57,7 @@ export default function EmbeddedProject({ projectId, active = true, onClose, onO
 				<Route render={(props) => (ctrl ? (
 					<Macro key={mount} {...props}
 						project={context.getOpenProject(projectId)}
-						embedded active={active} conflictOwner={owner}
+						embedded active={active} conflictOwner={owner} onDirtyChange={onDirtyChange}
 						saveMacro={context.saveMacro}
 						getTask={context.getTask}
 						getTasks={context.getTasks}
@@ -74,7 +74,7 @@ export default function EmbeddedProject({ projectId, active = true, onClose, onO
 				) : (
 					<PlainMacro key={mount} {...props}
 						project={context.getOpenProject(projectId)}
-						embedded active={active} onClose={onClose} conflictOwner={owner}
+						embedded active={active} onClose={onClose} conflictOwner={owner} onDirtyChange={onDirtyChange}
 						saveMacro={context.saveMacro}
 						getBuild={context.getBuild}
 						getTemplateInfo={context.getTemplateInfo}
