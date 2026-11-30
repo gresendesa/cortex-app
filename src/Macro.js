@@ -23,6 +23,10 @@ import HistoryIcon from '@material-ui/icons/History';
 import CtrlVersions from './CtrlVersions';
 import { versionClient } from './versionClient';
 
+const EmbeddedPage = ({ children }) => (
+	<div data-testid="embedded-editor" style={{ height: '100%', overflowY: 'auto', padding: '0 16px' }}>{children}</div>
+);
+
 
 class Macro extends React.Component {
 
@@ -238,7 +242,8 @@ class Macro extends React.Component {
 		}
 		const id = this.state.project.id;
 
-		this.props.saveMacro({ id, macro, launch, success, error });
+		// B-038: an embedded editor scopes its save conflict (conflictOwner).
+		this.props.saveMacro({ id, macro, launch, success, error, owner: this.props.conflictOwner || null });
 	}
 
 	setOpenBuild = (value) => {
@@ -325,8 +330,11 @@ class Macro extends React.Component {
 		//this.setState({ 'isUserSuper': localStorage.getItem('cortex-is-user-super') });
 
 
+		// B-038: embedded, the page content scrolls inside the parent box (a tab).
+		const Frame = this.props.embedded ? EmbeddedPage : React.Fragment;
+
 		return (
-			<React.Fragment>
+			<Frame>
 
 				
 				{this.state.deployLoading && <LinearProgress color="secondary" />}
@@ -405,9 +413,9 @@ class Macro extends React.Component {
 						onClose={() => {this.setState({'openVersions': false})}} theme={editorThemer().loadTheme('trigger')} />
 				)}
 
-				<MacroSettings openConfig={this.state.openConfig} settings={settings} hookTask={this.hookTask} devName={this.state.devName} project={this.state.project} addCollaborator={this.props.addCollaborator} removeCollaborator={this.props.removeCollaborator} updateCollaborators={this.updateCollaborators} />
+				<MacroSettings openConfig={this.state.openConfig} settings={settings} hookTask={this.hookTask} devName={this.state.devName} project={this.state.project} addCollaborator={this.props.addCollaborator} removeCollaborator={this.props.removeCollaborator} updateCollaborators={this.updateCollaborators} active={this.props.active !== false} />
 
-			</React.Fragment>
+			</Frame>
 
 		);
 

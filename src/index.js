@@ -3,24 +3,8 @@ import ReactDOM from 'react-dom';
 import './index.css';
 import App from './App';
 import * as serviceWorker from './serviceWorker';
-import { createTheme, ThemeProvider } from '@material-ui/core/styles';
-
-const theme = createTheme({
-	typography: {
-		fontSize: 21,
-	},
-	palette: {
-		type: 'dark',
-		background: {
-			default: '#06090f',
-			paper: '#182235',
-		},
-		text: {
-			primary: '#f4f7fb',
-			secondary: '#c3ccd9',
-		},
-	},
-});
+import { ThemeProvider } from '@material-ui/core/styles';
+import theme from './theme';
 
 ReactDOM.render(
   <React.StrictMode>

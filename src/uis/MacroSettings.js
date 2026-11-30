@@ -24,7 +24,7 @@ const useStyles = makeStyles(theme => ({
   }
 }));
 
-export default function MacroSettings({ openConfig, devName, settings, hookTask, project, addCollaborator, removeCollaborator, updateCollaborators }) {
+export default function MacroSettings({ openConfig, devName, settings, hookTask, project, addCollaborator, removeCollaborator, updateCollaborators, active = true }) {
 
 	const classes = useStyles();
 
@@ -46,12 +46,14 @@ export default function MacroSettings({ openConfig, devName, settings, hookTask,
 		'verbose': settings.verbose
 	});
 
+	// B-038: only the active editor owns the page title.
 	useEffect(() => {
+    if(!active) return;
     if(!project) return;
     if(!project.macro) return;
     if(!project.macro.name) return;
     document.title = `Rocket · ${project.macro.name}`
-  }, [project])
+  }, [project, active])
 
 	const handleClose = () => {
 		if(config.name.match(/[^a-zA-Z0-9À-ÿ·•\_-]|^$/)){

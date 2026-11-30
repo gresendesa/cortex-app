@@ -127,3 +127,93 @@ test('a save whose launch failed still advances the revision', () => {
 	expect(ctx.state.saveConflict).toBeNull();
 	expect(ctx.state.macros[0].revision).toBe('sha256:saved');
 });
+
+// ---------------------------------------------------------------- B-038 (SPR-2026-17)
+
+function withProject(server, project) {
+	server.getMacro = (args) => { server.fetched = (server.fetched || 0) + 1; args.success({ detail: 'ok', project: project() }); };
+	return server;
+}
+
+test('getMacro fills openProjects, and a list refresh never swaps the open project', () => {
+	const server = withProject(fakeServer([{ ok: true, body: { detail: 'ok', revision: 'sha256:saved' } }]), () => ({ ...loaded }));
+	const ctx = mount(server);
+	act(() => { ctx.getMacro({ id: 7 }); });
+	expect(ctx.getOpenProject(7).revision).toBe('sha256:loaded');
+
+	// fetchMacros replaces macros with list summaries (no code, no revision).
+	act(() => { ctx.setState({ macros: [{ id: 7, macro: { name: 'Farm' }, genjin: true }, { id: 8, macro: { name: 'Other' } }] }); });
+	expect(ctx.getOpenProject(7).macro.code).toBe('LOG(1);');
+
+	act(() => { ctx.saveMacro({ id: 7, macro: edited, genjin: true }); });
+	expect(server.calls[0].expectedRevision).toBe('sha256:loaded');
+	expect(ctx.getOpenProject(7).revision).toBe('sha256:saved');
+	expect(ctx.getOpenProject(7).macro.code).toBe('LOG(2);');
+	expect(ctx.state.macros[0].revision).toBe('sha256:saved');
+	expect(ctx.getOpenProject(8)).toBeNull();
+});
+
+test('markRevision updates the list and the open project', () => {
+	const ctx = mount(withProject(fakeServer([]), () => ({ ...loaded })));
+	act(() => { ctx.getMacro({ id: 7 }); });
+	act(() => { ctx.markRevision(7, 'sha256:restored'); });
+	expect(ctx.getOpenProject(7).revision).toBe('sha256:restored');
+	expect(ctx.state.macros[0].revision).toBe('sha256:restored');
+});
+
+test('embedded: reload refreshes only that project and remounts its editor, without reloading the page', () => {
+	const server = withProject(fakeServer([{ ok: false, status: 409, body: conflictBody }]),
+		() => ({ ...loaded, revision: 'sha256:newer', macro: { ...loaded.macro, code: 'THEIRS();' } }));
+	const ctx = mount(server);
+	const owner = { onReload: jest.fn(), onOpenProject: jest.fn() };
+	act(() => { ctx.saveMacro({ id: 7, macro: edited, genjin: true, owner }); });
+	expect(ctx.state.saveConflict.owner).toBe(owner);
+
+	act(() => { ctx.reloadAfterConflict(); });
+	expect(ctx.reloadPage).not.toHaveBeenCalled();
+	expect(server.fetched).toBe(1);
+	expect(owner.onReload).toHaveBeenCalledTimes(1);
+	expect(ctx.state.saveConflict).toBeNull();
+	expect(ctx.getOpenProject(7).revision).toBe('sha256:newer');
+	expect(ctx.getOpenProject(7).macro.code).toBe('THEIRS();');
+});
+
+test('embedded: save as new hands the copy to the editor instead of navigating', () => {
+	const server = fakeServer([{ ok: false, status: 409, body: conflictBody }]);
+	const ctx = mount(server);
+	const owner = { onReload: jest.fn(), onOpenProject: jest.fn() };
+	act(() => { ctx.saveMacro({ id: 7, macro: edited, genjin: true, owner }); });
+	act(() => { ctx.saveAsNewAfterConflict(); });
+	expect(ctx.navigateTo).not.toHaveBeenCalled();
+	expect(owner.onOpenProject).toHaveBeenCalledWith({ id: 99, path: '/project/flat/99' });
+});
+
+test('embedded: overwrite keeps the owner of the conflict', () => {
+	const server = fakeServer([
+		{ ok: false, status: 409, body: conflictBody },
+		{ ok: false, status: 409, body: { ...conflictBody, current_revision: 'sha256:third' } },
+	]);
+	const ctx = mount(server);
+	const owner = { onReload: jest.fn(), onOpenProject: jest.fn() };
+	act(() => { ctx.saveMacro({ id: 7, macro: edited, genjin: true, owner }); });
+	act(() => { ctx.overwriteAfterConflict(); });
+	expect(server.calls[1].overwriteRevision).toBe('sha256:newer');
+	expect(ctx.state.saveConflict.owner).toBe(owner);
+});
+
+test("another editor's save does not close a conflict it does not own", () => {
+	const other = { ...loaded, id: 8, revision: 'sha256:other', macro: { ...loaded.macro, name: 'Other' } };
+	const server = fakeServer([
+		{ ok: false, status: 409, body: conflictBody },
+		{ ok: true, body: { detail: 'ok', revision: 'sha256:other2' } },
+	]);
+	const ctx = mount(server);
+	act(() => { ctx.setState({ macros: [...ctx.state.macros, other] }); });
+	const a = { onReload: jest.fn(), onOpenProject: jest.fn() };
+	const b = { onReload: jest.fn(), onOpenProject: jest.fn() };
+	act(() => { ctx.saveMacro({ id: 7, macro: edited, genjin: true, owner: a }); });
+	act(() => { ctx.saveMacro({ id: 8, macro: other.macro, genjin: true, owner: b }); });
+	expect(server.calls[1].expectedRevision).toBe('sha256:other');
+	expect(ctx.state.saveConflict.owner).toBe(a);
+	expect(ctx.state.macros.find(m => m.id === 8).revision).toBe('sha256:other2');
+});

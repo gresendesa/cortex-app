@@ -1,7 +1,9 @@
 import React, { createContext, Component } from 'react';
 import Server from '../server';
 import SaveConflictDialog from '../uis/SaveConflictDialog';
-import { applySavedProject, copyName, isRevisionConflict, projectPath } from '../saveConflict';
+import {
+	applySavedOpenProject, applySavedProject, conflictBelongsTo, copyName, isRevisionConflict, projectPath,
+} from '../saveConflict';
 
 export const DataContext = createContext();
 
@@ -9,6 +11,10 @@ class DataContextProvider extends Component {
 	
 	state = {
 		'macros': [],
+		// B-038: full projects loaded by getMacro, by id. Separate from the
+		// paginated list (macros), so paging or searching never swaps the
+		// project of an open editor.
+		'openProjects': {},
 		'token': null,
 		'username': null,
 		'processing': false,
@@ -98,23 +104,26 @@ class DataContextProvider extends Component {
 	getMacro = ({ id, success=()=>{}, error=()=>{} }) => {
 		if(this.state.token!==null){
 			this.setState({'processing': true});
-			const server = new Server({ token: this.state.token });
+			const server = this.serverFactory(this.state.token);
 			const onOk = (response) => {
-				//remove a versão antiga da macro
-				let found = false;
-				var macros = this.state.macros.map(m => {
-					//console.log('update', `${m.id} !== ${id}`, String(m.id) !== String(id))
-					if(String(m.id) !== String(id)){
-						return m
+				// B-038: functional update; two editors loading at once must not
+				// overwrite each other's entry.
+				this.setState(state => {
+					//remove a versão antiga da macro
+					let found = false;
+					var macros = state.macros.map(m => {
+						if(String(m.id) !== String(id)){
+							return m
+						}
+						found = true;
+						return response.project
+					})
+					//se projeto não estava na lista (fora da 1ª página), adiciona
+					if (!found) {
+						macros = [response.project, ...macros];
 					}
-					found = true;
-					return response.project
-				})
-				//se projeto não estava na lista (fora da 1ª página), adiciona
-				if (!found) {
-					macros = [response.project, ...macros];
-				}
-				this.setState({'macros': macros}, () => {
+					return {'macros': macros, 'openProjects': { ...state.openProjects, [String(id)]: response.project }};
+				}, () => {
 					success(response);
 					this.setState({'processing': false});
 				})
@@ -144,12 +153,17 @@ class DataContextProvider extends Component {
 
 	reloadPage = () => { window.location.reload(); }
 
-	findCachedProject = (id) => this.state.macros.find(m => String(m.id) === String(id)) || null
+	findCachedProject = (id) => this.state.openProjects[String(id)]
+		|| this.state.macros.find(m => String(m.id) === String(id)) || null
+
+	getOpenProject = (id) => this.state.openProjects[String(id)] || null
 
 	// B-028: every save sends the revision the editor loaded. The cached entry
 	// only changes after the server confirms the save, and its revision comes
 	// from the save response, never from a later refetch.
-	saveMacro = ({ id, macro, genjin=null, launch=false, success=()=>{}, error=()=>{}, overwriteRevision=null }) => {
+	// B-038: `owner` ({ onReload, onOpenProject }) is given by an embedded editor;
+	// its save conflict is resolved inside that editor, never by reloading the page.
+	saveMacro = ({ id, macro, genjin=null, launch=false, success=()=>{}, error=()=>{}, overwriteRevision=null, owner=null }) => {
 		if(this.state.token===null){
 			error("sem token");
 			return;
@@ -160,13 +174,15 @@ class DataContextProvider extends Component {
 
 		const markSaved = (revision) => {
 			this.setState(state => ({
-				'macros': applySavedProject(state.macros, id, { macro, genjin, revision })
+				'macros': applySavedProject(state.macros, id, { macro, genjin, revision }),
+				'openProjects': applySavedOpenProject(state.openProjects, id, { macro, genjin, revision })
 			}));
 		}
 
 		const onOk = (response) => {
 			markSaved(response && response.revision);
-			this.setState({'saveConflict': null, 'saveConflictBusy': false});
+			this.setState(state => (conflictBelongsTo(state.saveConflict, id, owner)
+				? {'saveConflict': null, 'saveConflictBusy': false} : null));
 			success(response);
 		}
 
@@ -174,7 +190,7 @@ class DataContextProvider extends Component {
 			if (isRevisionConflict(response)) {
 				this.setState({
 					'saveConflictBusy': false,
-					'saveConflict': { id, macro, genjin, launch, success, error, status: response.status, data: response.data }
+					'saveConflict': { id, macro, genjin, launch, success, error, owner, status: response.status, data: response.data }
 				});
 				error(response.status === 409 ? 'Not saved: this project changed' : 'Not saved: reload required');
 				return;
@@ -194,7 +210,10 @@ class DataContextProvider extends Component {
 	markRevision = (id, revision) => {
 		if (!revision) return;
 		this.setState(state => ({
-			'macros': state.macros.map(m => (String(m.id) === String(id) ? { ...m, revision } : m))
+			'macros': state.macros.map(m => (String(m.id) === String(id) ? { ...m, revision } : m)),
+			'openProjects': state.openProjects[String(id)]
+				? { ...state.openProjects, [String(id)]: { ...state.openProjects[String(id)], revision } }
+				: state.openProjects
 		}));
 	}
 
@@ -202,8 +221,8 @@ class DataContextProvider extends Component {
 		const conflict = this.state.saveConflict;
 		if (!conflict || !conflict.data || !conflict.data.current_revision) return;
 		this.setState({'saveConflictBusy': true});
-		const { id, macro, genjin, launch, success, error } = conflict;
-		this.saveMacro({ id, macro, genjin, launch, success, error, overwriteRevision: conflict.data.current_revision });
+		const { id, macro, genjin, launch, success, error, owner } = conflict;
+		this.saveMacro({ id, macro, genjin, launch, success, error, owner, overwriteRevision: conflict.data.current_revision });
 	}
 
 	saveAsNewAfterConflict = () => {
@@ -221,7 +240,9 @@ class DataContextProvider extends Component {
 			genjin,
 			success: (response) => {
 				this.setState({'saveConflict': null, 'saveConflictBusy': false});
-				this.navigateTo(projectPath(macro, response.pk));
+				const path = projectPath(macro, response.pk);
+				if (conflict.owner && conflict.owner.onOpenProject) conflict.owner.onOpenProject({ id: response.pk, path });
+				else this.navigateTo(path);
 			},
 			error: (response) => {
 				this.setState({'saveConflictBusy': false});
@@ -230,7 +251,14 @@ class DataContextProvider extends Component {
 		});
 	}
 
+	// Embedded: reloads only that project and lets its editor remount; otherwise the page.
 	reloadAfterConflict = () => {
+		const conflict = this.state.saveConflict;
+		if (conflict && conflict.owner && conflict.owner.onReload) {
+			this.setState({'saveConflict': null, 'saveConflictBusy': false});
+			this.getMacro({ id: conflict.id, success: () => conflict.owner.onReload(), error: () => conflict.owner.onReload() });
+			return;
+		}
 		this.setState({'saveConflict': null}, this.reloadPage);
 	}
 
@@ -461,6 +489,7 @@ class DataContextProvider extends Component {
 											isUserSuper: this.state.isUserSuper,
 											fetchMacros: this.fetchMacros,
 											getMacro: this.getMacro,
+											getOpenProject: this.getOpenProject,
 											addMacro: this.addMacro,
 											delMacro: this.delMacro,
 											saveMacro: this.saveMacro,

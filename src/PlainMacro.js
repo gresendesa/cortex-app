@@ -2,7 +2,6 @@ import React, { useRef, useState, useEffect } from 'react';
 import { Box, Chip, Grid } from '@material-ui/core';
 import { makeStyles } from '@material-ui/core/styles';
 import Button from '@material-ui/core/Button';
-import Dialog from '@material-ui/core/Dialog';
 import ListItemText from '@material-ui/core/ListItemText';
 import ListItem from '@material-ui/core/ListItem';
 import List from '@material-ui/core/List';
@@ -104,6 +103,7 @@ import Drawer from '@material-ui/core/Drawer';
 
 import EditIcon from '@material-ui/icons/Edit';
 
+import EditorFrame, { embeddedEditorArea, useAceName } from './uis/EditorFrame';
 import { ConfirmDialog, ManageVersionsDrawer, RegisterVersionDialog, VersionSelector } from './uis/VersionSelector';
 import { editorFields, isDraftDirty, launchPlan, suggestedVersionName, versionErrorMessage, versionPath } from './versionClient';
 
@@ -132,6 +132,12 @@ const useStyles = makeStyles((theme) => ({
     display: 'flex',
     flexDirection: 'column',
   },
+  containerEditorEmbedded: {
+    backgroundColor: '#2f3129',
+    display: 'flex',
+    flexDirection: 'column',
+    ...embeddedEditorArea,
+  },
   editor: {
     flex: 1,
     overflow: 'hidden',
@@ -156,7 +162,11 @@ const Transition = React.forwardRef(function Transition(props, ref) {
   return <Slide direction="up" ref={ref} {...props} />;
 });
 
-export function Editor({ project, saveMacro, getBuild, getTemplateInfo, getPublicTemplates, getDoc, alert, editorMode, addCollaborator, removeCollaborator, updateCollaborators, versions = null, getRevision = () => null }) {
+// B-038: `embedded` puts the editor in its parent box instead of a full screen
+// Dialog; `active` says whether it owns document.title; `onClose` is the back
+// arrow when embedded; `conflictOwner` scopes its save conflict to this editor.
+export function Editor({ project, saveMacro, getBuild, getTemplateInfo, getPublicTemplates, getDoc, alert, editorMode, addCollaborator, removeCollaborator, updateCollaborators, versions = null, getRevision = () => null,
+  embedded = false, active = true, onClose = null, conflictOwner = null }) {
   const classes = useStyles();
   
   const [backline, setBackline] = useState(null);//Para o botão de voltar
@@ -196,11 +206,14 @@ export function Editor({ project, saveMacro, getBuild, getTemplateInfo, getPubli
   const dirty = isDraftDirty(savedFields, currentFields());
 
   useEffect(() => {
+    if(!active) return;
     if(!project) return;
     if(!project.macro) return;
     if(!project.macro.name) return;
     document.title = `Rocket · ${project.macro.name}`
-  }, [project])
+  }, [project, active])
+
+  const aceName = useAceName(embedded, `plainmacro-${project.id}`);
 
   const themeContext = 'plainmacro';
   const [theme, setTheme] = useState(editorThemer().loadTheme(themeContext));
@@ -238,6 +251,7 @@ export function Editor({ project, saveMacro, getBuild, getTemplateInfo, getPubli
   const history = useHistory();
 
   const backProjects = (path) => {
+      if (embedded) { if (onClose) onClose(); return; }
       history.push("/projects");
   }
 
@@ -387,7 +401,7 @@ export function Editor({ project, saveMacro, getBuild, getTemplateInfo, getPubli
         reject(message);
       }
 
-      saveMacro({ id: project.id, macro: copyMacro, genjin, launch: false, success, error });
+      saveMacro({ id: project.id, macro: copyMacro, genjin, launch: false, success, error, owner: conflictOwner });
 
     }
 
@@ -526,7 +540,7 @@ export function Editor({ project, saveMacro, getBuild, getTemplateInfo, getPubli
 
   return (
     <div>
-      <Dialog fullScreen open={open} TransitionComponent={Transition} onClose={(_, reason) => { if (reason === 'backdropClick') return; }}>
+      <EditorFrame embedded={embedded} dialogProps={{ open, TransitionComponent: Transition, onClose: (_, reason) => { if (reason === 'backdropClick') return; } }}>
         <AppBar className={genjin ? classes.appBarGenjin : classes.appBar}>
           <Toolbar>
             <IconButton edge="start" color="inherit" onClick={backProjects} aria-label="close">
@@ -608,7 +622,7 @@ export function Editor({ project, saveMacro, getBuild, getTemplateInfo, getPubli
             direction="row"
             justifyContent="center"
             alignItems="stretch"
-            className={classes.containerEditor}
+            className={embedded ? classes.containerEditorEmbedded : classes.containerEditor}
           >
 
           <Grid item xs={12} className={classes.editor}>
@@ -620,7 +634,7 @@ export function Editor({ project, saveMacro, getBuild, getTemplateInfo, getPubli
               value={code}
               ref={aceEditor}
               onChange={handleTemplateCodeChange}
-              name="UNIQUE_ID_OF_DIV"
+              name={aceName}
               editorProps={{ $blockScrolling: true }}
               fontSize={20}
               tabSize={2}
@@ -773,7 +787,7 @@ export function Editor({ project, saveMacro, getBuild, getTemplateInfo, getPubli
         </Grid>
 
 
-      </Dialog>
+      </EditorFrame>
 
       <BuildPanel editorMode={editorMode} open={build.open} setOpen={setBuildOpen} code={build.code} projectName={name} theme={theme} />
 
@@ -859,6 +873,10 @@ class PlainMacro extends React.Component {
           updateCollaborators={updateCollaborators}
           versions={this.props.versions}
           getRevision={this.props.getRevision}
+          embedded={this.props.embedded}
+          active={this.props.active}
+          onClose={this.props.onClose}
+          conflictOwner={this.props.conflictOwner}
 				/>
 				<Snackbar open={this.state.alert.popUp} autoHideDuration={4000} onClose={alertHook().close} >
 					<MuiAlert elevation={6} variant="filled" severity={this.state.alert.severity}>

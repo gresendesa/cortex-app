@@ -44,6 +44,19 @@ export function applySavedProject(macros, id, { macro, genjin, revision }) {
 	});
 }
 
+// B-038: the same, for the cache of open projects (by id). Ids not open are left alone.
+export function applySavedOpenProject(openProjects, id, fields) {
+	const key = String(id);
+	if (!openProjects[key]) return openProjects;
+	return { ...openProjects, [key]: applySavedProject([openProjects[key]], id, fields)[0] };
+}
+
+// B-038: a conflict belongs to the editor that saved (owner); only that editor's
+// save, or the resolution of that conflict, closes it.
+export function conflictBelongsTo(conflict, id, owner) {
+	return !conflict || (String(conflict.id) === String(id) && (conflict.owner || null) === (owner || null));
+}
+
 export function formatModifiedAt(value) {
 	if (!value) return 'an unknown time';
 	const date = new Date(value);

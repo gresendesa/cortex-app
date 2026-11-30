@@ -23,6 +23,7 @@ import Avatar from '@material-ui/core/Avatar';
 import FilterFramesIcon from '@material-ui/icons/FilterFrames';
 import FolderIcon from '@material-ui/icons/Folder';
 import VpnKeyIcon from '@material-ui/icons/VpnKey';
+import CollectionsBookmarkIcon from '@material-ui/icons/CollectionsBookmark';
 import Link from '@material-ui/core/Link';
 import Tooltip from '@material-ui/core/Tooltip';
 import { Icon } from 'semantic-ui-react';
@@ -124,6 +125,12 @@ export default function ButtonAppBar({ logged, setToken, username, version }) {
               <FolderIcon size="small" />
             </ListItemIcon>
             <ListItemText primary="My Libraries" />
+          </ListItem>
+          <ListItem button onClick={() => {handleRedirect("/collections")}}>
+            <ListItemIcon>
+              <CollectionsBookmarkIcon />
+            </ListItemIcon>
+            <ListItemText primary="Collections" />
           </ListItem>
           <ListItem button onClick={() => {handleRedirect("/mcp-keys")}}>
             <ListItemIcon>

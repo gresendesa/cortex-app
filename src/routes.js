@@ -16,6 +16,8 @@ import Footer from './uis/Footer';
 import CSKeyGenerator from './uis/CSKeyGenerator';
 import TemplateForm from './uis/TemplateForm';
 import AgentKeys from './AgentKeys';
+import Collections from './Collections';
+import CollectionView from './CollectionView';
 import VersionView from './VersionView';
 import { versionClient } from './versionClient';
 import { DataContext } from './contexts/DataContext';
@@ -156,6 +158,21 @@ export default function Routes({ context }) {
 										editorMode={editorMode}
 									/>)
 								}} />
+
+								<Route exact path="/collections" render={(props) => {
+									document.title = `Rocket · Collections`
+									return (<Collections libraryRequest={context.libraryRequest}
+										navigate={(path) => props.history.push(path)} />)
+								}} />
+
+								<Route exact path={'/collections/:id(\\d+)'} render={(props) => (
+									<CollectionView key={props.match.params.id} collectionId={props.match.params.id}
+										libraryRequest={context.libraryRequest}
+										getPublicTemplates={context.getPublicTemplates}
+										getTemplateInfo={context.getTemplateInfo}
+										editorMode={editorMode}
+										navigate={(path) => props.history.push(path)} />
+								)} />
 
 								<Route exact path="/mcp-keys" render={(props) => {
 									document.title = `Rocket · MCP access`

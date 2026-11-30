@@ -6,7 +6,7 @@ import ButtonGroup from '@material-ui/core/ButtonGroup';
 import SaveIcon from '@material-ui/icons/Save';
 import { Icon } from 'semantic-ui-react';
 
-import Dialog from '@material-ui/core/Dialog';
+import EditorFrame, { embeddedEditorArea, useAceName } from './EditorFrame';
 import Grid from '@material-ui/core/Grid';
 import Container from '@material-ui/core/Container';
 import Box from '@material-ui/core/Box';
@@ -130,6 +130,12 @@ const useStyles = makeStyles((theme) => ({
     display: 'flex',
     flexDirection: 'column',
   },
+  containerEditorEmbedded: {
+    backgroundColor: '#2f3129',
+    display: 'flex',
+    flexDirection: 'column',
+    ...embeddedEditorArea,
+  },
   editor: {
     flex: 1,
     overflow: 'hidden',
@@ -153,7 +159,11 @@ const Transition = React.forwardRef(function Transition(props, ref) {
   return <Slide direction="up" ref={ref} {...props} />;
 });
 
-export default function TemplateEditor({ open, setOpen, template, namespace, saveTemplate, getTemplateInfo, getDoc, showAlert, editorMode, getPublicTemplates }) {
+// B-038: `embedded` puts the editor in its parent box; then the close button
+// calls `onClose`. `active` is accepted for symmetry (this editor never sets
+// document.title).
+export default function TemplateEditor({ open, setOpen, template, namespace, saveTemplate, getTemplateInfo, getDoc, showAlert, editorMode, getPublicTemplates,
+  embedded = false, active = true, onClose = null }) {
   
   //document.title = `Rocket · Template ${template.name}`
   
@@ -233,8 +243,11 @@ export default function TemplateEditor({ open, setOpen, template, namespace, sav
   }
 
   const handleClose = () => {
+    if (embedded) { if (onClose) onClose(); return; }
     setOpen(false);
   }
+
+  const aceName = useAceName(embedded, `template-${template.id}`);
 
   const handleTemplateNameChange = (e) => {
     setName(e.target.value);
@@ -293,7 +306,7 @@ export default function TemplateEditor({ open, setOpen, template, namespace, sav
 
   return (
     <div>
-      <Dialog fullScreen open={open} onClose={handleClose} TransitionComponent={Transition} >
+      <EditorFrame embedded={embedded} dialogProps={{ open, onClose: handleClose, TransitionComponent: Transition }}>
         <AppBar className={classes.appBar} color="primary">
           <Toolbar className={classes.toolBar}>
             <IconButton edge="start" color="inherit" onClick={handleClose} aria-label="close">
@@ -352,7 +365,7 @@ export default function TemplateEditor({ open, setOpen, template, namespace, sav
             direction="row"
             justifyContent="center"
             alignItems="stretch"
-            className={classes.containerEditor}
+            className={embedded ? classes.containerEditorEmbedded : classes.containerEditor}
           >
 
           <Grid item xs={12} className={classes.editor}>
@@ -364,7 +377,7 @@ export default function TemplateEditor({ open, setOpen, template, namespace, sav
               value={code}
               ref={aceEditor}
               onChange={handleTemplateCodeChange}
-              name="UNIQUE_ID_OF_DIV"
+              name={aceName}
               editorProps={{ $blockScrolling: true }}
               fontSize={20}
               tabSize={2}
@@ -425,7 +438,7 @@ export default function TemplateEditor({ open, setOpen, template, namespace, sav
 
         </Grid>
         
-      </Dialog>
+      </EditorFrame>
     </div>
   );
 }
